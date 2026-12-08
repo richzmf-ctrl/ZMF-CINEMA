@@ -304,20 +304,20 @@ struct SoundStudioView: View {
                 Section("Score") {
                     Picker("Mood", selection: $mood) { ForEach(ScoreMood.allCases) { Text($0.rawValue).tag($0) } }
                     Stepper("Length \(Int(seconds)) s", value: $seconds, in: 10...600, step: 10)
-                    Button("Compose & preview") { run { try director.generateScore(p.id, mood: mood, seconds: seconds) } addTo: p.id }
+                    Button("Compose & preview") { run(p.id) { try director.generateScore(p.id, mood: mood, seconds: seconds) } }
                 }
                 Section("Ambience") {
                     Picker("Ambience", selection: $ambience) { ForEach(ProceduralAudio.Ambience.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                    Button("Generate & preview") { run { try director.generateAmbience(p.id, kind: ambience, seconds: 30) } addTo: p.id }
+                    Button("Generate & preview") { run(p.id) { try director.generateAmbience(p.id, kind: ambience, seconds: 30) } }
                 }
                 Section("Foley") {
                     Picker("Effect", selection: $foley) { ForEach(ProceduralAudio.Foley.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     Button("Generate & preview") {
-                        run {
+                        run(p.id) {
                             let name = "media/foley-\(foley.rawValue.lowercased().replacingOccurrences(of: " ", with: "-")).wav"
                             try Assembler.writeWAV(ProceduralAudio.foley(foley), rate: 44100, to: AppPaths.production(p.id).appendingPathComponent(name))
                             return name
-                        } addTo: p.id
+                        }
                     }
                 }
                 if let m = message { Text(m).font(.caption) }
@@ -329,7 +329,7 @@ struct SoundStudioView: View {
     }
 
     /// Generates a file, plays it, and adds it to the matching timeline track.
-    func run(_ make: () throws -> String, addTo id: UUID) {
+    func run(_ id: UUID, _ make: () throws -> String) {
         do {
             let rel = try make()
             let url = AppPaths.production(id).appendingPathComponent(rel)
