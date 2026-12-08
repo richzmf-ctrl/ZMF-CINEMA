@@ -408,7 +408,10 @@ public enum Viseme: Int, Codable, Sendable, CaseIterable {
     }
 }
 
-public struct VisemeFrame: Codable, Hashable, Sendable { public var time: Double; public var viseme: Viseme; public var open: Double }
+public struct VisemeFrame: Codable, Hashable, Sendable {
+    public var time: Double; public var viseme: Viseme; public var open: Double
+    public init(time: Double, viseme: Viseme, open: Double) { self.time = time; self.viseme = viseme; self.open = open }
+}
 
 public enum LipSync {
     /// Grapheme → viseme approximation (English). Used for phoneme timing distribution.

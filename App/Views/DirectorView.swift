@@ -23,7 +23,7 @@ struct DirectorView: View {
                             Label(p.shots.isEmpty ? "Plan shots from screenplay" : "Re-plan shots (locked shots kept)", systemImage: "list.and.film")
                         }.disabled(p.screenplay.document.scenes.isEmpty)
                         let warnings = ContinuityEngine.warnings(p.shots)
-                        if !warnings.isEmpty { DisclosureGroup("Continuity warnings (\(warnings.count))") { ForEach(warnings, id: \.self) { Text($0).font(.caption) } } }
+                        if !warnings.isEmpty { DisclosureGroup("Continuity warnings (\(warnings.count))") { ForEach(Array(warnings.enumerated()), id: \.offset) { w in Text("\(w.element.code): \(w.element.note)").font(.caption) } } }
                         if let e = error { Text(e).font(.caption).foregroundStyle(.red) }
                     }
                     ForEach(Dictionary(grouping: p.shots, by: \.sceneNumber).keys.sorted(), id: \.self) { scene in

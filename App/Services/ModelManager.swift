@@ -145,8 +145,8 @@ final class ModelManager: ObservableObject {
     }
     private var tasks: [String: Task<Void, Never>] = [:]
 
-    static var root: URL { AppPaths.models }
-    static func installDirectory(for m: ModelDescriptor) -> URL { root.appendingPathComponent(m.id.replacingOccurrences(of: "/", with: "__"), isDirectory: true) }
+    nonisolated static var root: URL { AppPaths.models }
+    nonisolated static func installDirectory(for m: ModelDescriptor) -> URL { root.appendingPathComponent(m.id.replacingOccurrences(of: "/", with: "__"), isDirectory: true) }
     private var recordsURL: URL { ModelManager.root.appendingPathComponent("installed.json") }
 
     init() {

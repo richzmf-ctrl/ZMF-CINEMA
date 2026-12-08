@@ -22,7 +22,7 @@ struct ZMFApp: App {
         UINavigationBar.appearance().titleTextAttributes = [.foregroundColor: UIColor(Theme.goldLight)]
     }
 
-    var body: some Scene {
+    var body: some SwiftUI.Scene {
         WindowGroup {
             RootView()
                 .environmentObject(store)
