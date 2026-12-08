@@ -12,7 +12,22 @@ These are separate states. The app only claims a state once there is evidence fo
 | Installed | Running on an iPhone | user |
 | Device verified | Features exercised on an iPhone 16 Pro per `ACCEPTANCE_TEST.md` | not done |
 
-The current state of each run is visible on the GitHub Actions page for the branch.
+### Recorded state (branch `claude/jolly-dirac-bwoo12`, Actions run 48078045020)
+- ✅ Source generated
+- ✅ Compilation successful: `** ARCHIVE SUCCEEDED **` for `generic/platform=iOS` (arm64).
+- ✅ Unsigned IPA produced and uploaded as an artifact:
+  - file: `ZMF-Hollywood-Studios-Mago-Mobile-V0.1.0.ipa`, 7,983,359 bytes
+  - SHA-256: `26e286513d6f2b010601aa68977b327b9991da467b217fbc96d6ade2505c1d5c`
+  - CI verified:
+    - the ad-hoc seal
+    - the embedded `increased-memory-limit` entitlement
+    - bundle id `com.zmfhollywood.ZMFMagoMobile`, version 0.1.0, minimum iOS 18.0
+    - the MLX `default.metallib` is present
+- ✅ ZMFCore unit tests pass on macOS (`swift test`).
+- ✅ App smoke tests pass on an iPhone Pro iOS Simulator. The app launched as the test host. No AI models were exercised.
+- ❌ Not signed for distribution. ❌ Not installed on a device. ❌ Not device verified.
+
+Each new push rebuilds the IPA, so the size and hash change from run to run.
 
 ## CI pipeline (`.github/workflows/build-ipa.yml`)
 1. `core-tests` runs `swift test` for `Packages/ZMFCore` on macOS.
