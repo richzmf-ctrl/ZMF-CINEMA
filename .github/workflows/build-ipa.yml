@@ -46,6 +46,7 @@ jobs:
 
   app-tests:
     name: App smoke tests (iOS Simulator)
+    needs: ipa
     runs-on: macos-15
     timeout-minutes: 90
     continue-on-error: true
@@ -71,6 +72,7 @@ jobs:
 
   ipa:
     name: Build IPA
+    needs: core-tests
     runs-on: macos-15
     timeout-minutes: 120
     steps:
