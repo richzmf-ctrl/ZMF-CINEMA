@@ -1,0 +1,110 @@
+# ZMF Hollywood Studios — Mago Mobile Edition · build-time infrastructure ONLY.
+# This macOS runner compiles source code. It never receives, generates or processes any
+# production, recording, script, actor or model weights: none of those exist in the repository.
+# Run it from a phone: GitHub → Actions → "Build unsigned IPA" → Run workflow.
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: ["main", "claude/**"]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Also attach the IPA to a GitHub Release (v0.1.0)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IPA_NAME: ZMF-Hollywood-Studios-Mago-Mobile-V0.1.0.ipa
+
+jobs:
+  core-tests:
+    name: ZMFCore unit tests
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1); echo "Using $X"
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+      - name: swift test (ZMFCore)
+        run: swift test --package-path Packages/ZMFCore 2>&1 | tee core-tests.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: core-test-log, path: core-tests.log }
+
+  ipa:
+    name: Build IPA
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1); echo "Using $X"
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+          xcodebuild -downloadComponent MetalToolchain || echo "Metal toolchain already present or not required"
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            build/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/**/Package.swift') }}
+      - name: Resolve packages
+        run: |
+          xcodebuild -resolvePackageDependencies -project ZMFMagoMobile.xcodeproj -scheme ZMFMagoMobile \
+            -clonedSourcePackagesDirPath build/SourcePackages -skipMacroValidation -skipPackagePluginValidation
+      - name: Archive (unsigned, device arm64)
+        run: |
+          set -o pipefail
+          xcodebuild archive -project ZMFMagoMobile.xcodeproj -scheme ZMFMagoMobile -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/ZMF.xcarchive \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            -skipMacroValidation -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build/xcodebuild.log | grep -E "error:|warning: unable|BUILD|ARCHIVE" || true
+          test -d build/ZMF.xcarchive/Products/Applications/ZMFMagoMobile.app
+      - name: Package IPA (ad-hoc entitlements, no distribution signature)
+        run: |
+          APP=build/ZMF.xcarchive/Products/Applications/ZMFMagoMobile.app
+          # Ad-hoc signature only embeds the entitlements (increased memory limit) for the external
+          # signing service to carry over. It is NOT a distribution signature.
+          codesign --force --deep -s - --entitlements App/ZMFMagoMobile.entitlements "$APP" || true
+          mkdir -p build/Payload && cp -R "$APP" build/Payload/
+          cp LICENSE build/Payload/ZMFMagoMobile.app/LICENSE-AGPL-3.0.txt 2>/dev/null || true
+          (cd build && zip -qry "$IPA_NAME" Payload)
+          ls -la build/"$IPA_NAME"
+          shasum -a 256 build/"$IPA_NAME" | tee build/"$IPA_NAME".sha256
+          du -sh "$APP"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZMF-Hollywood-Studios-Mago-Mobile-V0.1.0
+          path: |
+            build/${{ env.IPA_NAME }}
+            build/${{ env.IPA_NAME }}.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: xcodebuild-log, path: build/xcodebuild.log }
+      - uses: actions/upload-artifact@v4
+        with: { name: generated-xcodeproj, path: ZMFMagoMobile.xcodeproj }
+      - name: Publish release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create v0.1.0 build/"$IPA_NAME" build/"$IPA_NAME".sha256 --target "$GITHUB_SHA" \
+            --title "ZMF Hollywood Studios — Mago Mobile Edition V0.1.0" --notes-file docs/RELEASE_NOTES.md \
+            || gh release upload v0.1.0 build/"$IPA_NAME" build/"$IPA_NAME".sha256 --clobber

@@ -1,0 +1,117 @@
+# XcodeGen spec — generates ZMFMagoMobile.xcodeproj (run `xcodegen generate`).
+# ZMF Hollywood Studios — Mago Mobile Edition V0.1.0 · SPDX-License-Identifier: AGPL-3.0-only
+name: ZMFMagoMobile
+options:
+  bundleIdPrefix: com.zmfhollywood
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    DEAD_CODE_STRIPPING: YES
+packages:
+  ZMFCore:
+    path: Packages/ZMFCore
+  StableDiffusionKit:
+    path: Packages/StableDiffusionKit
+  MossTTSNanoKit:
+    path: Packages/MossTTSNanoKit
+  mlx-swift-lm:
+    url: https://github.com/ml-explore/mlx-swift-lm
+    exactVersion: 3.31.4
+  swift-transformers:
+    url: https://github.com/huggingface/swift-transformers
+    from: 1.3.0
+targets:
+  ZMFMagoMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    resources: []
+    dependencies:
+      - package: ZMFCore
+      - package: StableDiffusionKit
+        product: StableDiffusion
+      - package: MossTTSNanoKit
+        product: MossTTSNano
+      - package: mlx-swift-lm
+        product: MLXLLM
+      - package: mlx-swift-lm
+        product: MLXLMCommon
+      - package: swift-transformers
+        product: Tokenizers
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: "ZMF Studios"
+        CFBundleName: "ZMF Mago Mobile"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchLogo
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiredDeviceCapabilities: [arm64, metal]
+        UIApplicationSupportsIndirectInputEvents: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIBackgroundModes: [processing, audio]
+        BGTaskSchedulerPermittedIdentifiers: [com.zmfhollywood.ZMFMagoMobile.render]
+        NSCameraUsageDescription: "Film your own performances for live-action and hybrid scenes. Footage stays on this iPhone."
+        NSMicrophoneUsageDescription: "Record dialogue and authorized voice samples for on-device voice profiles. Recordings never leave this iPhone."
+        NSPhotoLibraryUsageDescription: "Import reference photos and footage of consenting performers."
+        NSPhotoLibraryAddUsageDescription: "Save exported Final Cuts to your Photos library when you choose to."
+        ITSAppUsesNonExemptEncryption: false
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: io.fountain.screenplay
+            UTTypeDescription: Fountain Screenplay
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [fountain, spmd]
+          - UTTypeIdentifier: com.finaldraft.fdx
+            UTTypeDescription: Final Draft Document
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [fdx]
+    entitlements:
+      path: App/ZMFMagoMobile.entitlements
+      properties:
+        com.apple.developer.kernel.increased-memory-limit: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zmfhollywood.ZMFMagoMobile
+        PRODUCT_NAME: ZMFMagoMobile
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        OTHER_LDFLAGS: "$(inherited)"
+  ZMFMagoMobileTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [AppTests]
+    dependencies:
+      - target: ZMFMagoMobile
+      - package: ZMFCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ZMFMagoMobile.app/ZMFMagoMobile"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  ZMFMagoMobile:
+    build:
+      targets:
+        ZMFMagoMobile: all
+    test:
+      targets: [ZMFMagoMobileTests]
