@@ -42,6 +42,31 @@ jobs:
         if: always()
         with: { name: core-test-log, path: core-tests.log }
 
+  app-tests:
+    name: App smoke tests (iOS Simulator)
+    runs-on: macos-15
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1); echo "Using $X"
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+          xcodebuild -downloadComponent MetalToolchain || true
+      - run: brew install xcodegen && xcodegen generate --spec project.yml
+      - name: Test on simulator
+        run: |
+          set -o pipefail
+          SIM=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7] Pro \(" | head -1 | sed -E 's/^ *(.*) \(([A-F0-9-]+)\).*/\2/')
+          echo "Simulator: $SIM"
+          xcodebuild test -project ZMFMagoMobile.xcodeproj -scheme ZMFMagoMobile -destination "id=$SIM" \
+            -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO 2>&1 | tee app-tests.log | grep -E "error:|Test Case|TEST (SUCCEEDED|FAILED)|Executed" || true
+          grep -q "TEST SUCCEEDED" app-tests.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app-test-log, path: app-tests.log }
+
   ipa:
     name: Build IPA
     runs-on: macos-15
@@ -83,9 +108,15 @@ jobs:
           APP=build/ZMF.xcarchive/Products/Applications/ZMFMagoMobile.app
           # Ad-hoc signature only embeds the entitlements (increased memory limit) for the external
           # signing service to carry over. It is NOT a distribution signature.
-          codesign --force --deep -s - --entitlements App/ZMFMagoMobile.entitlements "$APP" || true
+          cp LICENSE "$APP/LICENSE-AGPL-3.0.txt"
+          codesign --force --deep -s - --entitlements App/ZMFMagoMobile.entitlements "$APP"
+          codesign --verify --deep --strict "$APP" && echo "Ad-hoc seal OK"
+          codesign -d --entitlements - "$APP" 2>/dev/null | grep -q increased-memory-limit && echo "Entitlement embedded"
+          echo "--- Info.plist"; plutil -p "$APP/Info.plist" | grep -E "CFBundleIdentifier|CFBundleShortVersionString|MinimumOSVersion|CFBundleDisplayName"
+          echo "--- Metal libraries (MLX / Core ML need these)"; find "$APP" -name "*.metallib" | sed "s#$APP/##" | tee /tmp/metallibs
+          test -s /tmp/metallibs
+          echo "--- Bundle top level"; ls "$APP"
           mkdir -p build/Payload && cp -R "$APP" build/Payload/
-          cp LICENSE build/Payload/ZMFMagoMobile.app/LICENSE-AGPL-3.0.txt 2>/dev/null || true
           (cd build && zip -qry "$IPA_NAME" Payload)
           ls -la build/"$IPA_NAME"
           shasum -a 256 build/"$IPA_NAME" | tee build/"$IPA_NAME".sha256
