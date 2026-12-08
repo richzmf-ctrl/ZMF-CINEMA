@@ -232,6 +232,10 @@ public enum StoryBibleBuilder {
                                    "What", "Where", "Why", "How", "This", "That", "There", "Here", "In", "On", "At", "Of", "For", "With", "As", "If",
                                    "Chapter", "Part", "Mr", "Mrs", "Ms", "Dr", "Yes", "No", "Oh", "My", "Not", "So", "Now", "One", "All", "Do", "Did",
                                    "Was", "Is", "Be", "To", "From", "By", "After", "Before", "Once", "Still", "Just", "Maybe", "Even", "Our", "Your",
+                                   "Later", "Suddenly", "Meanwhile", "Afterwards", "Soon", "Today", "Tonight", "Tomorrow", "Yesterday", "Finally",
+                                   "Inside", "Outside", "Behind", "Again", "Perhaps", "Instead", "Only", "Every", "Some", "Each", "Never", "Always",
+                                   "Sometimes", "Although", "Because", "While", "Until", "Since", "Though", "Without", "Through", "During", "Nothing",
+                                   "Everyone", "Someone", "Nobody", "Everything", "Something", "Upon", "Across", "Around", "Under", "Over",
                                    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "God", "Christmas", "Lord", "Sir", "Miss"]
         let re = try! NSRegularExpression(pattern: #"\b([A-Z][a-z]{2,})(?:\s([A-Z][a-z]{2,}))?\b"#)
         var locs: [String: Int] = [:]
@@ -242,9 +246,18 @@ public enum StoryBibleBuilder {
         for ch in chapters {
             let ns = ch.text as NSString
             for m in re.matches(in: ch.text, range: NSRange(location: 0, length: ns.length)) {
-                var name = ns.substring(with: m.range(at: 1))
-                if common.contains(name) { continue }
-                if m.range(at: 2).location != NSNotFound { let second = ns.substring(with: m.range(at: 2)); if !common.contains(second) { name += " " + second } }
+                let first = ns.substring(with: m.range(at: 1))
+                let second = m.range(at: 2).location != NSNotFound ? ns.substring(with: m.range(at: 2)) : nil
+                let name: String
+                if common.contains(first) {
+                    // "Later Anna" → "Anna"
+                    guard let s2 = second, !common.contains(s2) else { continue }
+                    name = s2
+                } else if let s2 = second, !common.contains(s2) {
+                    name = first + " " + s2
+                } else {
+                    name = first
+                }
                 var e = counts[name] ?? (0, [])
                 e.0 += 1; e.1.insert(ch.index); counts[name] = e
             }

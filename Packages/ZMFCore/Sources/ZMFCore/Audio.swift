@@ -446,8 +446,13 @@ public enum LipSync {
     /// and opening from measured energy (24 fps frames).
     public static func track(text: String, samples: [Float], sampleRate: Int, fps: Double = 24) -> [VisemeFrame] {
         let vis = visemes(for: text).filter { $0 != .rest }
-        let hop = max(1, Int(Double(sampleRate) / fps))
-        let env = stride(from: 0, to: samples.count, by: hop).map { AudioDSP.rms(samples[$0..<min($0 + hop, samples.count)]) }
+        // Frame windows are placed by time (not by a rounded hop) so N seconds → N·fps frames.
+        let frameCount = Int((Double(samples.count) * fps / Double(max(sampleRate, 1))).rounded(.up))
+        let env: [Float] = (0..<frameCount).map { i in
+            let a = Int(Double(i) * Double(sampleRate) / fps)
+            let b = min(samples.count, Int(Double(i + 1) * Double(sampleRate) / fps))
+            return a < b ? AudioDSP.rms(samples[a..<b]) : 0
+        }
         guard let maxE = env.max(), maxE > 0 else { return [] }
         let voiced = env.map { $0 / maxE > 0.12 }
         let voicedCount = max(1, voiced.filter { $0 }.count)
