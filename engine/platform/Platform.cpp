@@ -44,6 +44,13 @@ std::string isoTimestamp() {
     strftime(b, sizeof b, "%Y-%m-%d %H:%M:%S", localtime(&t));
     return b;
 }
+std::string isoTimestampOf(int64_t unixSeconds) {
+    if (unixSeconds <= 0) return "-";
+    time_t t = (time_t)unixSeconds;
+    char b[32];
+    strftime(b, sizeof b, "%Y-%m-%d %H:%M", localtime(&t));
+    return b;
+}
 void sleepMs(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 
 bool readFile(const std::string& path, std::string& out) {

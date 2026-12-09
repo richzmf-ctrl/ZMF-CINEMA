@@ -10,6 +10,7 @@ namespace zmf {
 double nowSeconds();               // monotonic clock
 int64_t unixTime();                // wall clock seconds
 std::string isoTimestamp();        // local time "YYYY-MM-DD HH:MM:SS"
+std::string isoTimestampOf(int64_t unixSeconds);   // local time "YYYY-MM-DD HH:MM"
 void sleepMs(int ms);
 
 bool readFile(const std::string& path, std::string& out);

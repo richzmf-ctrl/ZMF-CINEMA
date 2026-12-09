@@ -311,7 +311,7 @@ void Runtime::simLoop() {
                 }
             }
         }
-        if (nowSeconds() - lastCheckpointWall_ > 120) { std::string e; checkpointNow(e); }
+        if (nowSeconds() - lastCheckpointWall_ > 30) { std::string e; checkpointNow(e); }
         sleepMs(m == TimeMode::Accelerated ? 2 : 10);
     }
 }
@@ -344,6 +344,10 @@ void Runtime::feedLoop() {
     int frameNo = 0, previewIdx = 0;
     double lastEncoderTry = -1e9, lastTimeline = -1, lastDvrCheck = nowSeconds(), lastStats = 0;
     while (running_) {
+        if (restartEncoder_.exchange(false) && encoder_) {
+            note(strf("Quality changed: restarting live encoder at %dx%d@%d", feedW_, feedH_, feedFps_));
+            encoder_->stop(); encoder_.reset(); lastEncoderTry = -1e9;
+        }
         // (Re)start the encoder when streaming is wanted.
         if (cfg.stream && !ffmpeg.exe.empty() && (!encoder_ || !encoder_->running()) && nowSeconds() - lastEncoderTry > 60) {
             lastEncoderTry = nowSeconds();
@@ -431,7 +435,9 @@ size_t Runtime::pullMonitorAudio(float* dst, size_t n) {
     size_t k = std::min(n, monitor_.size());
     for (size_t i = 0; i < k; i++) { dst[i] = monitor_.front(); monitor_.pop_front(); }
     for (size_t i = k; i < n; i++) dst[i] = 0;
-    return k;
+    // Mix a pending VoiceDNA preview on top of the program monitor.
+    for (size_t i = 0; i < n && !preview_.empty(); i++) { dst[i] = clampf(dst[i] * 0.3f + preview_.front(), -1.f, 1.f); preview_.pop_front(); }
+    return n;
 }
 
 bool Runtime::latestProgram(Image& out, double& simTime) {
@@ -514,6 +520,60 @@ bool Runtime::approveEpisode(const std::string& id) {
         return db.upsertEpisode(r.id, r.season, r.toJson());
     }
     return false;
+}
+
+// ---------------------------------------------------------------- producer tools
+Json Runtime::storageJson() {
+    Json j = Json::object();
+    std::string dvr = joinPath(cfg.runtimeDir, "dvr"), eps = joinPath(cfg.runtimeDir, "episodes");
+    j["dvrMB"] = dirSize(dvr) / 1048576.0; j["dvrLimitMB"] = cfg.dvrLimitMB;
+    j["episodesMB"] = dirSize(eps) / 1048576.0;
+    j["dvrSessions"] = (int)listDir(dvr).size();
+    j["databaseMB"] = fileSize(joinPath(cfg.runtimeDir, "network.db")) / 1048576.0;
+    SystemStats st = querySystemStats(cfg.runtimeDir);
+    j["diskFreeGB"] = st.diskFreeGB; j["diskTotalGB"] = st.diskTotalGB;
+    j["runtimeDir"] = cfg.runtimeDir;
+    return j;
+}
+
+int Runtime::purgeOldDvr() {
+    std::string root = joinPath(cfg.runtimeDir, "dvr");
+    int n = 0;
+    for (auto& s : listDir(root)) {
+        std::string dir = joinPath(root, s);
+        if (dir == dvrSession_) continue;
+        for (auto& f : listDir(dir)) if (removeFile(joinPath(dir, f))) n++;
+        removeFile(dir);
+    }
+    note(strf("Storage: removed %d files from old DVR sessions (episodes already produced are kept).", n));
+    return n;
+}
+
+bool Runtime::exportGedcom(std::string& path, std::string& err) {
+    std::string dir = joinPath(cfg.runtimeDir, "exports");
+    makeDirs(dir);
+    path = joinPath(dir, strf("worldfamilytree_%lld.ged", (long long)unixTime()));
+    std::string text;
+    { std::lock_guard<std::recursive_mutex> lk(worldMutex); text = tree.exportGedcom(); }
+    if (!writeFile(path, text)) { err = "cannot write " + path; return false; }
+    note("Exported genealogy (documented records only, no simulated events) to " + path);
+    return true;
+}
+
+bool Runtime::previewVoice(int hg, std::string& err) {
+    SpeechRequest rq;
+    {
+        std::lock_guard<std::recursive_mutex> lk(worldMutex);
+        if (hg < 0 || hg >= (int)world.hgs.size()) { err = "no such houseguest"; return false; }
+        rq.voice = world.hgs[hg].voice;
+        rq.text = "Hi, I'm " + world.hgs[hg].first + ". This is my VoiceDNA sample.";
+    }
+    FormantSynth synth;
+    AudioClipPtr clip = synth.synthesize(rq);
+    if (!clip) { err = "synthesis failed"; return false; }
+    std::lock_guard<std::mutex> lk(audioM_);
+    preview_.assign(clip->samples.begin(), clip->samples.end());
+    return true;
 }
 
 // ---------------------------------------------------------------- JSON views

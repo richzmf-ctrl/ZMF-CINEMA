@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(WorldFamilyTreeRTV VERSION 0.1.0 LANGUAGES C CXX)
+if(WIN32)
+  enable_language(RC)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,6 +11,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(ZMF_BUILD_TESTS "Build automated tests" ON)
+option(ZMF_BUILD_DESKTOP "Build the Windows desktop production application" ON)
 
 if(MSVC)
   add_compile_options(/W3 /utf-8)
@@ -46,17 +50,26 @@ target_include_directories(zmf_game PUBLIC game)
 
 # ---------------------------------------------------------------- Applications
 # Headless network server: runs the simulation, cameras, streaming and episode production.
-add_executable(zmf_rtv_server app/main_server.cpp app/Runtime.cpp)
-target_link_libraries(zmf_rtv_server PRIVATE zmf_game)
+add_library(zmf_app STATIC app/Runtime.cpp app/ProducerUI.cpp)
+target_link_libraries(zmf_app PUBLIC zmf_game)
+target_include_directories(zmf_app PUBLIC app)
+add_executable(zmf_rtv_server app/main_server.cpp)
+target_link_libraries(zmf_rtv_server PRIVATE zmf_app)
+# Headless renderer for the control-room UI (screenshots / UI checks).
+add_executable(zmf_ui_snapshot app/ui_snapshot.cpp)
+target_link_libraries(zmf_ui_snapshot PRIVATE zmf_app)
 
-if(WIN32)
+if(WIN32 AND ZMF_BUILD_DESKTOP)
   file(GLOB ZMF_WIN_SRC CONFIGURE_DEPENDS engine/win32/*.cpp)
-  add_executable(WorldFamilyTreeRTV WIN32 app/main_win.cpp app/Runtime.cpp app/ProducerUI.cpp ${ZMF_WIN_SRC} app/resources.rc)
-  target_link_libraries(WorldFamilyTreeRTV PRIVATE zmf_game d3d11 dxgi d3dcompiler user32 gdi32 sapi)
+  add_executable(WorldFamilyTreeRTV WIN32 app/main_win.cpp ${ZMF_WIN_SRC} app/resources.rc)
+  target_link_libraries(WorldFamilyTreeRTV PRIVATE zmf_app dxguid user32 gdi32 winmm shell32)
+  target_include_directories(WorldFamilyTreeRTV PRIVATE engine)
   if(NOT MSVC)
-    target_link_options(WorldFamilyTreeRTV PRIVATE -static -static-libgcc -static-libstdc++)
-    target_link_options(zmf_rtv_server PRIVATE -static -static-libgcc -static-libstdc++)
+    target_link_options(WorldFamilyTreeRTV PRIVATE -static -static-libgcc -static-libstdc++ -municode)
   endif()
+endif()
+if(WIN32 AND NOT MSVC)
+  target_link_options(zmf_rtv_server PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 if(ZMF_BUILD_TESTS)

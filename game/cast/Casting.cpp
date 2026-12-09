@@ -184,6 +184,11 @@ std::vector<CastingChoice> CastingDirector::cast(const CastingRequest& req, Fami
         }
         std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.score > b.score; });
     }
+    auto firstOf = [](const std::string& n) { auto sp = n.find(' '); return sp == std::string::npos ? n : n.substr(0, sp); };
+    auto firstTaken = [&](const std::string& n) {
+        for (auto& o : out) if (auto* oc = reg.get(o.contestantId)) if (firstOf(oc->name) == firstOf(n)) return true;
+        return false;
+    };
     // Aim for a mixed cast: at most ~60% family when fictional contestants are allowed.
     int familyQuota = req.includeFictional ? std::max(0, int(req.slots * 0.6f)) : req.slots;
     int famCount = 0;
@@ -196,6 +201,7 @@ std::vector<CastingChoice> CastingDirector::cast(const CastingRequest& req, Fami
         Contestant* ct = reg.byPerson(c.personId);
         if (!ct) ct = &reg.create(characterFromPerson(*p, tree, vdna, year));
         if (chosen.count(ct->id)) continue;
+        if (firstTaken(ct->name)) continue;   // viewers must be able to tell houseguests apart by first name
         chosen.insert(ct->id); eraUsed.insert(era); famCount++;
         out.push_back({ct->id, c.category, c.reason});
     }
@@ -210,7 +216,7 @@ std::vector<CastingChoice> CastingDirector::cast(const CastingRequest& req, Fami
         int maxVets = req.seasonType == "allstars" ? req.slots : req.slots / 4;
         for (auto* v : vets) {
             if ((int)out.size() >= req.slots || maxVets-- <= 0) break;
-            if (excluded.count(v->id)) continue;
+            if (excluded.count(v->id) || firstTaken(v->name)) continue;
             std::string cat = v->career.wins ? "previous winner" : v->career.finalist ? "former finalist" : v->career.fanFavoriteVotes ? "fan favorite" : v->career.compWins >= 3 ? "competition beast" : "redemption contestant";
             chosen.insert(v->id);
             out.push_back({v->id, cat, "Returning player with memories of " + std::to_string(v->career.seasons.size()) + " previous simulated season(s)."});
@@ -228,6 +234,7 @@ std::vector<CastingChoice> CastingDirector::cast(const CastingRequest& req, Fami
         bool dup = false;
         auto surname = [](const std::string& n) { auto sp = n.rfind(' '); return sp == std::string::npos ? n : n.substr(sp + 1); };
         for (auto& o : out) { auto& on = reg.get(o.contestantId)->name; if (on == c.name || (guard < 150 && surname(on) == surname(c.name))) dup = true; }
+        if (firstTaken(c.name)) dup = true;
         if (dup) continue;
         Contestant& ct = reg.create(c);
         haveArch.insert(ct.personality.archetype);

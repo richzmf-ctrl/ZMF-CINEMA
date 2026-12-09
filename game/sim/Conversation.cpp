@@ -628,6 +628,7 @@ void ConversationSystem::say(Conversation& c, int s, int l, Act a, int subject) 
     Houseguest& h = w_.hgs[s];
     bool whisper = c.whisper || (isStrategicAct(a) && !privateEnough(c));
     std::string text = realize(a, s, l, c, subject);
+    if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = char(text[0] - 'a' + 'A');
     std::vector<int> heard = w_.listeners(s, whisper);
     // Ensure conversation members hear the line even when spread out.
     for (int m : c.members) if (m != s && std::find(heard.begin(), heard.end(), m) == heard.end()) heard.push_back(m);

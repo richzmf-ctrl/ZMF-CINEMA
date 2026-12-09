@@ -119,6 +119,16 @@ public:
     std::string lanUrl() const;
     std::string episodeStatus() const { std::lock_guard<std::mutex> lk(epM_); return episodeStatus_; }
 
+    // Producer tools
+    void setQuality(Quality q) { applyQuality(q); restartEncoder_ = true; }
+    Json storageJson();
+    int purgeOldDvr();                       // deletes DVR sessions other than the live one; returns files removed
+    bool exportGedcom(std::string& path, std::string& err);
+    bool previewVoice(int hg, std::string& err);   // plays a VoiceDNA sample on the local monitor
+    int feedWidth() const { return feedW_; }
+    int feedHeight() const { return feedH_; }
+    int feedFps() const { return feedFps_; }
+
     std::vector<std::string> log() const;
     void note(const std::string& s);
 
@@ -138,6 +148,7 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<TimeMode> mode_{TimeMode::Reality};
     std::atomic<float> scaleNow_{1};
+    std::atomic<bool> restartEncoder_{false};
     std::thread simThread_, feedThread_, epThread_;
     std::unique_ptr<HttpServer> http_;
 public:
@@ -155,7 +166,7 @@ private:
     std::map<int, PreviewFrame> previews_;
     PerfStats perf_;
     ListenTarget listen_;
-    std::deque<float> monitor_;
+    std::deque<float> monitor_, preview_;
     double audioClock_ = -1;
     size_t archivedEvents_ = 0; int archivedLine_ = 0;
     double lastCheckpointWall_ = 0;
