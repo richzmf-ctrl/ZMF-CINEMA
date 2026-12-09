@@ -181,6 +181,11 @@ std::unique_ptr<Process> Process::spawn(const std::string& exe, const std::vecto
     int inP[2] = {-1, -1}, outP[2] = {-1, -1};
     if (pipeStdin && pipe(inP) != 0) return nullptr;
     if (pipeStdout && pipe(outP) != 0) return nullptr;
+    // Everything the child needs is prepared before fork(): only async-signal-safe calls follow.
+    std::vector<char*> av; av.push_back(const_cast<char*>(exe.c_str()));
+    for (auto& a : args) av.push_back(const_cast<char*>(a.c_str()));
+    av.push_back(nullptr);
+    const char* errPath = stderrFile.empty() ? "/dev/null" : stderrFile.c_str();
     pid_t pid = fork();
     if (pid < 0) return nullptr;
     if (pid == 0) {
@@ -188,11 +193,8 @@ std::unique_ptr<Process> Process::spawn(const std::string& exe, const std::vecto
         else { int n = open("/dev/null", O_RDONLY); dup2(n, 0); close(n); }
         if (pipeStdout) { dup2(outP[1], 1); close(outP[0]); close(outP[1]); }
         else { int n = open("/dev/null", O_WRONLY); dup2(n, 1); close(n); }
-        int e = open(stderrFile.empty() ? "/dev/null" : stderrFile.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+        int e = open(errPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
         if (e >= 0) { dup2(e, 2); close(e); }
-        std::vector<char*> av; av.push_back(const_cast<char*>(exe.c_str()));
-        for (auto& a : args) av.push_back(const_cast<char*>(a.c_str()));
-        av.push_back(nullptr);
         execvp(exe.c_str(), av.data());
         _exit(127);
     }

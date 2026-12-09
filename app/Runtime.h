@@ -148,7 +148,7 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<TimeMode> mode_{TimeMode::Reality};
     std::atomic<float> scaleNow_{1};
-    std::atomic<bool> restartEncoder_{false};
+    std::atomic<bool> restartEncoder_{false}, streaming_{false};
     std::thread simThread_, feedThread_, epThread_;
     std::unique_ptr<HttpServer> http_;
 public:
@@ -161,6 +161,7 @@ private:
     FILE* timelineFile_ = nullptr;
     FILE* transcriptFile_ = nullptr;
     int feedW_ = 640, feedH_ = 360, feedFps_ = 12, lodBias_ = 1, previewEvery_ = 3;
+    std::mutex renderM_;
     mutable std::mutex frameM_, perfM_, epM_, logM_, audioM_, pairM_;
     Image program_; double programSim_ = -1;
     std::map<int, PreviewFrame> previews_;

@@ -186,6 +186,7 @@ void Runtime::stop() {
     { std::lock_guard<std::mutex> lk(epM_); epJobs_.clear(); }
     if (epThread_.joinable()) epThread_.join();
     if (http_) http_->stop();
+    streaming_ = false;
     if (encoder_) encoder_->stop();
     if (timelineFile_) { fclose(timelineFile_); timelineFile_ = nullptr; }
     note("Runtime stopped cleanly; state checkpointed.");
@@ -203,6 +204,7 @@ void Runtime::applyQuality(Quality q) {
 
 double Runtime::benchmark(int frames) {
     Broadcast::Snapshot s;
+    std::lock_guard<std::mutex> rk(renderM_);   // the renderer is shared with the feed thread
     { std::lock_guard<std::recursive_mutex> lk(worldMutex); broadcast->buildSnapshot(s, 1, 1); }
     Image img(640, 360);
     double t0 = nowSeconds();
@@ -244,6 +246,7 @@ void Runtime::archiveNew() {
 
 void Runtime::simLoop() {
     double last = nowSeconds(), lastSecond = 0, simAcc = 0, wallAcc = 0;
+    bool startNextSeason = false;
     while (running_) {
         double now = nowSeconds();
         double dt = std::min(0.5, now - last); last = now;
@@ -305,11 +308,19 @@ void Runtime::simLoop() {
                         }
                         db.upsertContestant(c->id, c->toJson());
                     }
-                    std::string err;
-                    if (!newSeason(err)) { note("Could not start the next season: " + err); mode_ = TimeMode::Pause; }
-                    else { broadcast = std::make_unique<Broadcast>(world); broadcast->initCameras(); lastPhase_ = season->phase(); }
+                    startNextSeason = true;
                 }
             }
+        }
+        if (startNextSeason) {
+            // Lock order everywhere: render gate, then world. No frame may still be drawing
+            // meshes of the old cast while the world is rebuilt.
+            startNextSeason = false;
+            std::lock_guard<std::mutex> rk(renderM_);
+            std::lock_guard<std::recursive_mutex> lk(worldMutex);
+            std::string err;
+            if (!newSeason(err)) { note("Could not start the next season: " + err); mode_ = TimeMode::Pause; }
+            else { broadcast = std::make_unique<Broadcast>(world); broadcast->initCameras(); lastPhase_ = season->phase(); }
         }
         if (nowSeconds() - lastCheckpointWall_ > 30) { std::string e; checkpointNow(e); }
         sleepMs(m == TimeMode::Accelerated ? 2 : 10);
@@ -346,12 +357,13 @@ void Runtime::feedLoop() {
     while (running_) {
         if (restartEncoder_.exchange(false) && encoder_) {
             note(strf("Quality changed: restarting live encoder at %dx%d@%d", feedW_, feedH_, feedFps_));
-            encoder_->stop(); encoder_.reset(); lastEncoderTry = -1e9;
+            streaming_ = false; encoder_->stop(); encoder_.reset(); lastEncoderTry = -1e9;
         }
         // (Re)start the encoder when streaming is wanted.
+        if (encoder_ && !encoder_->running()) streaming_ = false;
         if (cfg.stream && !ffmpeg.exe.empty() && (!encoder_ || !encoder_->running()) && nowSeconds() - lastEncoderTry > 60) {
             lastEncoderTry = nowSeconds();
-            if (encoder_) { note("Live encoder stopped: " + encoder_->lastError()); encoder_.reset(); }
+            if (encoder_) { streaming_ = false; note("Live encoder stopped: " + encoder_->lastError()); encoder_.reset(); }
             LiveEncoderConfig ec; ec.width = feedW_; ec.height = feedH_; ec.fps = feedFps_; ec.hlsDir = joinPath(cfg.runtimeDir, "hls");
             for (auto& f : listDir(ec.hlsDir)) removeFile(joinPath(ec.hlsDir, f));   // never serve stale segments as live
             if (cfg.dvr) { dvrSession_ = joinPath(joinPath(cfg.runtimeDir, "dvr"), strf("%lld", (long long)unixTime())); ec.dvrDir = dvrSession_; }
@@ -360,6 +372,7 @@ void Runtime::feedLoop() {
             std::string err;
             if (enc->start(ffmpeg, ec, err)) {
                 encoder_ = std::move(enc);
+                streaming_ = true;
                 if (timelineFile_) fclose(timelineFile_);
                 timelineFile_ = cfg.dvr ? fopen(joinPath(dvrSession_, "timeline.csv").c_str(), "w") : nullptr;
                 frame.resize(feedW_, feedH_);
@@ -372,6 +385,9 @@ void Runtime::feedLoop() {
         double simT;
         int n = AUDIO_RATE / feedFps_;
         audio.assign(n, 0.f);
+        // Snapshots point at meshes owned by the world: hold the render gate from building the
+        // snapshot until the frame is drawn (lock order: render gate, then world).
+        std::unique_lock<std::mutex> rk(renderM_);
         {
             std::lock_guard<std::recursive_mutex> lk(worldMutex);
             broadcast->buildSnapshot(snap, 0, lodBias_);
@@ -398,6 +414,9 @@ void Runtime::feedLoop() {
         { std::lock_guard<std::mutex> lk(frameM_); program_ = frame; programSim_ = simT; }
         if (doPreview) {
             broadcast->renderFrame(*renderer_, psnap, prev);
+        }
+        rk.unlock();
+        if (doPreview) {
             std::lock_guard<std::mutex> lk(frameM_);
             auto& p = previews_[previewCam]; p.img = prev; p.simTime = simT; p.wall = nowSeconds();
         }
@@ -491,7 +510,7 @@ void Runtime::episodeLoop() {
         { std::lock_guard<std::mutex> lk(epM_); if (epJobs_.empty()) job.kind.clear(); else { job = epJobs_.front(); epJobs_.pop_front(); } }
         if (job.kind.empty()) { sleepMs(500); continue; }
         // Give the DVR a moment to finish the segment containing the last scene.
-        double waitUntil = nowSeconds() + (encoder_ ? 70 : 0);
+        double waitUntil = nowSeconds() + (streaming_ ? 70 : 0);
         while (running_ && nowSeconds() < waitUntil) sleepMs(250);
         if (!running_) break;
         EpisodeInput in = buildEpisodeInput(job.kind, job.a, job.b);
@@ -584,7 +603,7 @@ Json Runtime::statusJson(bool spoilerFree) {
     j["timeMode"] = timeModeName(mode_); j["timeScale"] = scaleNow_.load();
     j["liveLabel"] = scaleNow_ == 0 ? "PAUSED" : scaleNow_ > 1.01f ? strf("ACCELERATED x%.0f", scaleNow_.load()) : "LIVE";
     j["programCamera"] = broadcast->director.programCamera; j["directorPick"] = broadcast->director.directorPick; j["directorReason"] = broadcast->director.reason;
-    j["streaming"] = encoder_ && encoder_->running();
+    j["streaming"] = streaming_.load();
     j["ffmpeg"] = !ffmpeg.exe.empty();
     j["llm"] = llm && llm->available() ? "llama-server (local)" : "JARVIS grammar (built-in)";
     j["episodeStatus"] = episodeStatus();
@@ -836,7 +855,7 @@ HttpResponse Runtime::handle(const HttpRequest& rq) {
         std::string file = joinPath(joinPath(cfg.runtimeDir, "hls"), name);
         if (name == "live.m3u8") {
             std::string pl;
-            if (!encoder_ || !encoder_->running() || !readFile(file, pl)) return HttpResponse::text(503, "live feed is not running");
+            if (!streaming_ || !readFile(file, pl)) return HttpResponse::text(503, "live feed is not running");
             // Media requests cannot carry headers on iOS: append the token to every segment URI.
             std::stringstream in(pl); std::string line, out;
             while (std::getline(in, line)) { if (!line.empty() && line[0] != '#') line += "?t=" + token; out += line + "\n"; }

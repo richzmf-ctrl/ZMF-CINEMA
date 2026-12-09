@@ -685,7 +685,7 @@ Json World::saveState() const {
         Json w = Json::array(); for (int x : e.who) w.push(x); o["who"] = w; ev.push(o); }
     j["events"] = ev;
     Json tr = Json::array();
-    for (auto& l : transcript) { Json o; o["id"] = l.id; o["s"] = l.start; o["e"] = l.end; o["spk"] = l.speaker; o["text"] = l.text; o["room"] = l.room; o["w"] = l.whisper; o["act"] = l.act; tr.push(o); }
+    for (auto& l : transcript) { Json o; o["id"] = l.id; o["s"] = l.start; o["e"] = l.end; o["spk"] = l.speaker; o["text"] = l.text; o["room"] = l.room; o["w"] = l.whisper; o["act"] = l.act; if (l.llm) o["llm"] = true; tr.push(o); }
     j["transcript"] = tr;
     if (season) j["season"] = season->save();
     return j;
@@ -727,7 +727,7 @@ bool World::loadState(const Json& j, std::string& err) {
         e.room = o.get("room").str(); e.camera = o.get("cam").i(); e.importance = o.get("imp").f(); e.spoiler = o.get("sp").str(); for (auto& x : o.get("who").items()) e.who.push_back(x.i()); events.push_back(e); }
     transcript.clear();
     for (auto& o : j.get("transcript").items()) { DialogueLine l; l.id = o.get("id").i(); l.start = o.get("s").num(); l.end = o.get("e").num(); l.speaker = o.get("spk").i();
-        l.text = o.get("text").str(); l.room = o.get("room").str(); l.whisper = o.get("w").boolean(); l.act = o.get("act").str(); transcript.push_back(l); }
+        l.text = o.get("text").str(); l.room = o.get("room").str(); l.whisper = o.get("w").boolean(); l.act = o.get("act").str(); l.llm = o.get("llm").boolean(); transcript.push_back(l); }
     mixer.clear();
     convos->reset();
     if (season && j.has("season")) season->load(j.get("season"));

@@ -232,6 +232,11 @@ int VoiceDNA::regenerate(const FamilyTree& tree) {
             if (pa != pb) return pa > pb;
             return a.first < b.first;
         });
+        // Automatic independent anchors only cover people beyond the reach of owner-defined
+        // (recorded/designed) anchors; they never override them.
+        bool haveOwnerAnchor = false;
+        for (auto& e : lst) if (profiles[e.first].kind != VoiceKind::IndependentAnchor) haveOwnerAnchor = true;
+        if (haveOwnerAnchor) lst.erase(std::remove_if(lst.begin(), lst.end(), [&](auto& e) { return profiles[e.first].kind == VoiceKind::IndependentAnchor; }), lst.end());
         if (lst.empty()) continue;
         size_t use = config.bothParentalBranches ? std::min<size_t>(2, lst.size()) : 1;
         VoiceParams anchorMix; float total = 0; std::vector<std::pair<std::string, float>> infl;

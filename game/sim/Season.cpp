@@ -645,7 +645,9 @@ std::string Season::pick3(int hg) {
 
 void Season::evict(int hg, bool secretRoom) {
     Houseguest& h = w_.hgs[hg];
+    // Houseguests hidden in the secret room are still in the game and count as remaining.
     int remainingBefore = w_.activeCount();
+    for (auto& o : w_.hgs) if (o.inSecretRoom && !o.active) remainingBefore++;
     h.active = false; h.evicted = true;
     h.placement = remainingBefore;
     w_.convos->leave(hg);
