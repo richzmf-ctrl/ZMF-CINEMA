@@ -127,6 +127,15 @@ private:
     std::vector<std::vector<uint8_t>> cells_;   // per level: 1 walkable
     std::vector<float> levelY_;
     std::vector<StairLink> stairs_;
+    std::vector<int> comp_;                      // connected component per cell (all levels), -1 blocked
+    void labelComponents();
+    // A* scratch (NavGrid is used from the simulation thread only)
+    mutable std::vector<float> g_;
+    mutable std::vector<int> parent_;
+    mutable std::vector<uint32_t> stamp_;
+    mutable uint32_t gen_ = 0;
+public:
+    int componentAt(const Vec3& p) const;
 };
 
 // --------------------------------------------------------------- Built geometry

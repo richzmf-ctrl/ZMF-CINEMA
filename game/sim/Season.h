@@ -5,6 +5,8 @@
 #include "World.h"
 #include "Competition.h"
 #include <memory>
+#include <functional>
+#include <map>
 
 namespace zmf {
 
@@ -14,7 +16,7 @@ const char* phaseName(Phase p);
 struct SeasonConfig {
     std::string title = "WORLDFAMILYTREE BIG BROTHER - GENERATIONS";
     int seasonNumber = 1;
-    int juryStartsAt = 9;           // jury begins when this many houseguests remain
+    int jurySize = 0;               // 0 = automatic (9 for 14+, 7 for 10+, else 5)
     int finalists = 2;
     bool twistSecretRoom = true;    // an evictee may be secretly kept in the secret room
     bool twistDoubleEviction = true;
@@ -24,7 +26,9 @@ struct SeasonConfig {
     uint64_t seed = 7;
 };
 
-struct CeremonyStep { double at; std::string kind; int a = -1, b = -1; std::string text; };
+// One beat of a live ceremony. `gap` is the pause after the previous beat finished
+// (and everyone stopped talking); `waitFor` lets a beat wait for movement to complete.
+struct CeremonyStep { double gap = 1.5; std::function<void()> fn; std::function<bool()> waitFor; double timeout = 120; };
 
 struct WeekRecord {
     int week = 0;
@@ -68,6 +72,8 @@ public:
     double nextEventTime() const { return phaseAt_; }
     int diaryOccupant() const { return diaryUser_; }
     std::string twistLog;
+    std::map<int, int> fanVotes;    // real votes cast by the owner/viewers (houseguest -> count)
+    bool inCeremony() const { return stepIdx_ < steps_.size(); }
 
     // Producer controls (format, not outcome)
     void forceNextPhase();          // skip waiting (for testing / broadcast mode)
@@ -96,6 +102,7 @@ private:
     void evict(int hg, bool secretRoom);
     void returnFromSecretRoom();
     void maybeHideImmunity();
+    std::string pick3(int hg);
     CompType pickCompType(const std::string& purpose);
     double nextTimeAtHour(float hour, double minDelay = 600) const;
     void runSteps(double dt);
@@ -118,6 +125,14 @@ private:
     std::vector<CompType> recentTypes_;
     WeekRecord cur_;
     int finalPart_ = 0;
+    bool diarySpoken_ = false;
+    double nextStepAt_ = 0, stepStarted_ = 0;
+    std::vector<int> leaving_;
+    std::string immunityRoom_;
+    std::vector<int> finalists_;
+    bool compFinalized_ = false; double compDoneAt_ = 0;
+    int jurySize() const;
+    bool doubleTonight_ = false;
 };
 
 } // namespace zmf

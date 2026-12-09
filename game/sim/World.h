@@ -129,6 +129,7 @@ struct Houseguest {
     int targetOut = -1;            // current strategic target
     int voteIntent = -1;
     double lastDiary = -1e9;
+    double lastConvoEnd = -1e9;
     bool hasHiddenImmunity = false;
     // Statistics (this season)
     int compWins = 0, hohWins = 0, vetoWins = 0, nominations = 0, votesAgainst = 0, diarySessions = 0, linesSpoken = 0;

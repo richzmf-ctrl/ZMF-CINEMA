@@ -30,6 +30,7 @@ struct Conversation {
     // pending proposal / question awaiting an answer
     int pendingTo = -1, pendingFrom = -1, pendingSubject = -1; Act pendingAct = Act::Greet;
     std::vector<int> proposedMembers;
+    bool lastWasResponse = false;      // the current line answers someone (does not demand a reply)
     std::string room, reason;
     Vec3 meetPoint; bool movingToPrivate = false;
     std::vector<int> topicsUsed;
@@ -68,6 +69,7 @@ private:
     std::string pick(Houseguest& h, const std::string& key, const std::vector<std::string>& variants);
     std::string topicLine(Conversation& c, int s, int l);
     bool privateEnough(const Conversation& c) const;
+    bool recentArgument(int a, int b, double hours) const;
     std::string allianceName();
     World& w_;
     std::vector<Conversation> convs_;

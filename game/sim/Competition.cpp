@@ -66,7 +66,6 @@ void Competition::start() {
 
 void Competition::buildTrivia() {
     // Questions built ONLY from real recorded season events.
-    Season* s = w_.season;
     auto name = [&](int i) { return w_.hgs[i].first; };
     std::vector<TriviaQ> pool;
     for (auto& e : w_.events) {
@@ -240,7 +239,7 @@ void Competition::update(double dt) {
                     float pRight = witnessed ? 0.62f + attr(p.hg, T_INTELLIGENCE) * 0.33f : 0.45f + attr(p.hg, T_INTELLIGENCE) * 0.1f;
                     bool right = rng_.chance(pRight);
                     p.status = right ? q.a : (q.a == "TRUE" ? "FALSE" : "TRUE");
-                    if (right) { p.answersRight++; p.score += 1; W_UNUSED: (void)0; }
+                    if (right) { p.answersRight++; p.score += 1; }
                     else wrong.push_back(&p);
                 }
                 if ((int)wrong.size() < aliveNow) for (auto* p : wrong) eliminate(*p, "answers " + p->status + " and is eliminated.");

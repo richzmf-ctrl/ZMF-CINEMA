@@ -385,7 +385,7 @@ void World::decide(Houseguest& h) {
     add(Activity::Swim, (hr > 11 && hr < 18.5f ? 0.35f : -1.f) + (1 - h.fun) * 0.4f);
     add(Activity::HotTub, (hr > 19 && hr < 23.5f ? 0.3f : -0.6f) + (1 - h.fun) * 0.3f);
     add(Activity::Lounge, 0.35f + (1 - h.fun) * 0.25f);
-    add(Activity::Talk, (1 - h.social) * 1.2f + P[T_SOCIABILITY] * 0.55f + (season ? season->strategicPressure(h.idx) * (0.3f + P[T_STRATEGY] * 0.6f) : 0));
+    add(Activity::Talk, (1 - h.social) * 1.0f + P[T_SOCIABILITY] * 0.4f - (time - h.lastConvoEnd < 1500 ? 0.7f : 0.f) - (night ? 0.3f : 0.f) + (season ? season->strategicPressure(h.idx) * (0.3f + P[T_STRATEGY] * 0.6f) : 0));
     add(Activity::Diary, (time - h.lastDiary > 10 * 3600 && !night ? 0.55f + P[T_SENSITIVITY] * 0.2f : -1.f) + h.stress * 0.3f);
     add(Activity::Chess, P[T_INTELLIGENCE] * 0.3f + P[T_PATIENCE] * 0.15f - 0.1f);
     add(Activity::Read, P[T_PATIENCE] * 0.25f);
@@ -630,11 +630,11 @@ void World::buildRenderScene(RenderScene& sc, const Vec3& camPos, int maxLayer, 
         const auto& dv = geometry.doors[i];
         if (dv.level > maxLayer) continue;
         float ang = dv.closedYaw + doorOpen[i] * 1.45f;
-        sc.add(&dv.panel, Mat4::translate(dv.hinge) * Mat4::rotateY(ang - dv.closedYaw + (dv.closedYaw > 0 ? PI / 2 : 0)), dv.mat, true, dv.level);
+        sc.add(&dv.panel, Mat4::translate(dv.hinge) * Mat4::rotateY(ang), dv.mat, true, dv.level);
     }
     auto& self = const_cast<World&>(*this);
     for (auto& h : hgs) {
-        if (!h.active && !h.juror && !h.inSecretRoom && h.act != Activity::Leave) continue;
+        if (!h.active && !h.juror && !h.inSecretRoom && h.act != Activity::Leave && h.act != Activity::Ceremony) continue;
         int level = house.levelAtY(h.pos.y + 0.3f);
         if (level > maxLayer) continue;
         float d = (h.pos - camPos).length();
@@ -696,7 +696,7 @@ bool World::loadState(const Json& j, std::string& err) {
     time = j.get("time").num();
     rng.setState(strtoull(j.get("rngA").str().c_str(), nullptr, 10), strtoull(j.get("rngB").str().c_str(), nullptr, 10));
     nextEventId = j.get("nextEventId").i(1); nextLineId = j.get("nextLineId").i(1); nextAllianceId = j.get("nextAllianceId").i(1);
-    for (auto& s : seatTaken) s = false;
+    std::fill(seatTaken.begin(), seatTaken.end(), false);
     for (auto& o : j.get("houseguests").items()) {
         Houseguest& h = hgs[o.get("idx").i()];
         h.pos = {o.get("pos")[0].f(), o.get("pos")[1].f(), o.get("pos")[2].f()}; h.yaw = o.get("yaw").f();

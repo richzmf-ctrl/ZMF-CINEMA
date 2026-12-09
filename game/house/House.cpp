@@ -870,6 +870,7 @@ void NavGrid::build(const HouseDef& h, float r) {
         L.a = st.start; L.b = st.end; L.width = st.width;
         stairs_.push_back(L);
     }
+    labelComponents();
 }
 
 bool NavGrid::walkable(int level, int cx, int cz) const {
@@ -936,24 +937,27 @@ std::vector<Vec3> NavGrid::findPath(const Vec3& from, const Vec3& to, int maxExp
         }
         return hdist;
     };
-    std::unordered_map<int, float> gScore;
-    std::unordered_map<int, int> parent;
+    if (!comp_.empty() && (comp_[start] < 0 || comp_[start] != comp_[goal])) return out;   // unreachable: answer instantly
+    size_t total = cells_.size() * size_t(plane);
+    if (g_.size() != total) { g_.assign(total, 0); parent_.assign(total, -1); stamp_.assign(total, 0); gen_ = 0; }
+    if (++gen_ == 0) { std::fill(stamp_.begin(), stamp_.end(), 0); gen_ = 1; }
+    auto gGet = [&](int c) { return stamp_[c] == gen_ ? g_[c] : 1e30f; };
     using QE = std::pair<float, int>;
     std::priority_queue<QE, std::vector<QE>, std::greater<QE>> open;
-    gScore[start] = 0; open.push({heur(start), start});
+    stamp_[start] = gen_; g_[start] = 0; parent_[start] = -1;
+    open.push({heur(start), start});
     int expanded = 0; bool found = false;
     while (!open.empty() && expanded < maxExpand) {
         auto [f, c] = open.top(); open.pop();
         if (c == goal) { found = true; break; }
-        float gc = gScore[c];
+        float gc = g_[c];
         if (f - heur(c) > gc + 1e-3f) continue;
         expanded++;
         int l = c / plane, r = c % plane, cx = r % w_, cz = r / w_;
         uint8_t here = cells_[l][r];
         auto relax = [&](int n, float cost) {
             float ng = gc + cost;
-            auto it = gScore.find(n);
-            if (it == gScore.end() || ng < it->second) { gScore[n] = ng; parent[n] = c; open.push({ng + heur(n), n}); }
+            if (ng < gGet(n)) { stamp_[n] = gen_; g_[n] = ng; parent_[n] = c; open.push({ng + heur(n), n}); }
         };
         for (int dz = -1; dz <= 1; dz++)
             for (int dx = -1; dx <= 1; dx++) {
@@ -973,7 +977,7 @@ std::vector<Vec3> NavGrid::findPath(const Vec3& from, const Vec3& to, int maxExp
     }
     if (!found) return out;
     std::vector<int> cellsPath;
-    for (int c = goal; c != start; c = parent[c]) cellsPath.push_back(c);
+    for (int c = goal; c != start && c >= 0; c = parent_[c]) cellsPath.push_back(c);
     cellsPath.push_back(start);
     std::reverse(cellsPath.begin(), cellsPath.end());
     // Convert to waypoints with string pulling on each level; stair transitions kept explicitly.
@@ -1032,7 +1036,7 @@ HouseValidation validateHouse(const HouseDef& def, const NavGrid& nav) {
     if (living) {
         Vec3 start = living->center(def.levelY(living->level));
         for (auto& r : def.rooms) {
-            if (r.production || r.hidden || r.type == "jury" || r.type == "pool" || r.type == "arena") continue;
+            if (r.production || r.hidden || r.type == "jury" || r.type == "pool") continue;
             Vec3 c = r.center(def.levelY(r.level));
             auto p = nav.findPath(start, c);
             if (p.empty()) err("room not reachable from living room: " + r.id);
@@ -1057,4 +1061,41 @@ HouseValidation validateHouse(const HouseDef& def, const NavGrid& nav) {
     return v;
 }
 
+} // namespace zmf
+
+namespace zmf {
+void NavGrid::labelComponents() {
+    int plane = w_ * d_;
+    comp_.assign(cells_.size() * size_t(plane), -1);
+    int next = 0;
+    std::vector<int> stack;
+    for (int l = 0; l < (int)cells_.size(); l++)
+        for (int r = 0; r < plane; r++) {
+            int c0 = l * plane + r;
+            if (!cells_[l][r] || comp_[c0] >= 0) continue;
+            comp_[c0] = next; stack.push_back(c0);
+            while (!stack.empty()) {
+                int c = stack.back(); stack.pop_back();
+                int ll = c / plane, rr = c % plane, cx = rr % w_, cz = rr / w_;
+                for (int k = 0; k < 4; k++) {
+                    int nx = cx + (k == 0) - (k == 1), nz = cz + (k == 2) - (k == 3);
+                    if (!walkable(ll, nx, nz)) continue;
+                    int n = ll * plane + idx(nx, nz);
+                    if (comp_[n] < 0) { comp_[n] = next; stack.push_back(n); }
+                }
+                for (auto& s : stairs_) {
+                    int n = c == s.lowCell ? s.highCell : c == s.highCell ? s.lowCell : -1;
+                    if (n >= 0 && comp_[n] < 0) { comp_[n] = next; stack.push_back(n); }
+                }
+            }
+            next++;
+        }
+}
+int NavGrid::componentAt(const Vec3& p) const {
+    if (comp_.empty()) return -1;
+    Vec3 a = nearestWalkable(p);
+    int l = 0; for (int i = 0; i < (int)levelY_.size(); i++) if (a.y >= levelY_[i] - 0.6f) l = i;
+    int cx = std::max(0, std::min(w_ - 1, int((a.x - ox_) / CELL))), cz = std::max(0, std::min(d_ - 1, int((a.z - oz_) / CELL)));
+    return comp_[l * w_ * d_ + idx(cx, cz)];
+}
 } // namespace zmf
