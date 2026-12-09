@@ -115,12 +115,21 @@ bool HttpServer::start(const std::string& bindAddr, int port, Handler h, std::st
 void HttpServer::stop() {
     if (!running_) return;
     running_ = false;
-    if (listen_ >= 0) { CLOSESOCK((SOCKT)listen_); listen_ = -1; }
     if (thread_.joinable()) thread_.join();
+    if (listen_ >= 0) { CLOSESOCK((SOCKT)listen_); listen_ = -1; }
 }
 
 void HttpServer::acceptLoop() {
     while (running_) {
+        // Wait with a timeout so stop() never hangs on a blocking accept().
+#ifdef _WIN32
+        fd_set fs; FD_ZERO(&fs); FD_SET((SOCKT)listen_, &fs); timeval tv{0, 250000};
+        if (select(0, &fs, nullptr, nullptr, &tv) <= 0) continue;
+#else
+        pollfd pf{(int)listen_, POLLIN, 0};
+        if (poll(&pf, 1, 250) <= 0) continue;
+#endif
+        if (!running_) break;
         sockaddr_in ca{}; socklen_t cl = sizeof ca;
         auto c = ::accept((SOCKT)listen_, (sockaddr*)&ca, &cl);
         if ((intptr_t)c < 0 || !running_) { if (!running_) break; sleepMs(5); continue; }

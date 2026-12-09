@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0d14">
+<title>RTV+ WorldFamilyTree</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="icon.svg" alt=""><span>RTV<b>+</b></span></div>
+  <div id="liveBadge" class="badge off">OFFLINE</div>
+  <div id="clock" class="clock"></div>
+</header>
+
+<section id="pairView" class="view">
+  <h1>Pair this device</h1>
+  <p>Enter the 6-digit code shown on the WorldFamilyTree RTV production computer (Settings &rsaquo; Devices, or the server console). Codes expire after 10 minutes and work once.</p>
+  <form id="pairForm">
+    <input id="pairCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code" required>
+    <input id="pairName" placeholder="Device name (e.g. Zachary's iPhone)" maxlength="60">
+    <button type="submit">Pair</button>
+  </form>
+  <p id="pairMsg" class="msg"></p>
+  <p class="fine">RTV+ only answers on your local network or VPN. Nothing is sent to an external server.</p>
+</section>
+
+<main id="appView" class="view hidden">
+  <nav id="tabs">
+    <button data-tab="live" class="on">Live</button>
+    <button data-tab="house">House</button>
+    <button data-tab="game">Game</button>
+    <button data-tab="episodes">Episodes</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+
+  <section id="tab-live" class="tab">
+    <div class="player">
+      <video id="video" playsinline controls muted></video>
+      <img id="still" class="hidden" alt="Program preview">
+      <div id="feedNote" class="feedNote"></div>
+    </div>
+    <div class="row">
+      <label>Audio
+        <select id="listen">
+          <option value="auto">Program mix (director)</option>
+          <option value="room">Camera room</option>
+          <option value="mute">Mute</option>
+        </select>
+      </label>
+      <button id="unmute">Tap for sound</button>
+    </div>
+    <h2>Cameras</h2>
+    <div id="cams" class="cams"></div>
+    <h2>Talking now</h2>
+    <div id="convos" class="list"></div>
+    <h2>Transcript <small>(synthesized speech, autonomous AI)</small></h2>
+    <div id="transcript" class="transcript"></div>
+  </section>
+
+  <section id="tab-house" class="tab hidden">
+    <h2>Houseguests</h2>
+    <div id="hgs" class="grid"></div>
+    <h2>Relationships</h2>
+    <div id="rels" class="relwrap"></div>
+  </section>
+
+  <section id="tab-game" class="tab hidden">
+    <div id="board" class="board"></div>
+    <h2>Competition</h2>
+    <div id="comp" class="list"></div>
+    <h2>Fan favourite vote</h2>
+    <p class="fine">One real vote per paired device per season. No simulated audience numbers are shown here.</p>
+    <div id="vote" class="vote"></div>
+    <h2>Timeline</h2>
+    <div id="events" class="list"></div>
+  </section>
+
+  <section id="tab-episodes" class="tab hidden">
+    <h2>Episodes</h2>
+    <div id="eps" class="list"></div>
+    <video id="epVideo" class="hidden" playsinline controls></video>
+  </section>
+
+  <section id="tab-settings" class="tab hidden">
+    <h2>Viewing</h2>
+    <label class="check"><input type="checkbox" id="spoilerFree"> Spoiler-free mode (hide strategy, alliances, whispers)</label>
+    <h2>Production control</h2>
+    <div class="row wrap">
+      <button data-mode="reality">Reality 1x</button>
+      <button data-mode="accelerated">Accelerated</button>
+      <button data-mode="broadcast">Broadcast</button>
+      <button data-mode="pause">Pause</button>
+    </div>
+    <div class="row wrap">
+      <button id="btnEpisode">Produce episode now</button>
+      <button id="btnCheckpoint">Save checkpoint</button>
+    </div>
+    <p id="ctlMsg" class="msg"></p>
+    <h2>System</h2>
+    <pre id="sys" class="sys"></pre>
+    <button id="unpair" class="danger">Forget this device</button>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -42,6 +42,7 @@ endif()
 file(GLOB_RECURSE ZMF_GAME_SRC CONFIGURE_DEPENDS game/*.cpp)
 add_library(zmf_game STATIC ${ZMF_GAME_SRC})
 target_link_libraries(zmf_game PUBLIC zmf_engine)
+target_include_directories(zmf_game PUBLIC game)
 
 # ---------------------------------------------------------------- Applications
 # Headless network server: runs the simulation, cameras, streaming and episode production.

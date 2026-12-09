@@ -60,8 +60,9 @@ bool LiveEncoder::start(const FfmpegInfo& ff, const LiveEncoderConfig& cfg, std:
     int port = 0;
     if (!audioPipe_.listenLoopback(port, err)) return false;
     std::vector<std::string> a = {"-hide_banner", "-loglevel", "error", "-y",
+        "-probesize", "32", "-analyzeduration", "0", "-fflags", "nobuffer",
         "-thread_queue_size", "2048", "-f", "s16le", "-ar", std::to_string(cfg.audioRate), "-ac", "1", "-i", strf("tcp://127.0.0.1:%d", port),
-        "-thread_queue_size", "64", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", strf("%dx%d", cfg.width, cfg.height), "-r", std::to_string(cfg.fps), "-i", "pipe:0",
+        "-probesize", "32", "-analyzeduration", "0", "-thread_queue_size", "64", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", strf("%dx%d", cfg.width, cfg.height), "-r", std::to_string(cfg.fps), "-i", "pipe:0",
         "-map", "1:v", "-map", "0:a"};
     auto v = h264Args(ff, cfg.fps, cfg.videoKbps, true);
     a.insert(a.end(), v.begin(), v.end());
