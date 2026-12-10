@@ -20,10 +20,10 @@ import (
 	"github.com/df-mc/dragonfly/server/entity"
 	"github.com/df-mc/dragonfly/server/item"
 	"github.com/df-mc/dragonfly/server/player"
-	"github.com/df-mc/dragonfly/server/session"
 	"github.com/df-mc/dragonfly/server/world"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/google/uuid"
+	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
 
 // Capacity targets for this version. They are limits the engine enforces, not performance promises:
@@ -88,6 +88,17 @@ func Start(dataDir string, listenAddr string) (*Engine, error) {
 	conf, err := uc.Config(log)
 	if err != nil {
 		return nil, fmt.Errorf("configure server: %w", err)
+	}
+	terrain := NewTerrain(20260101)
+	fallback := conf.Generator
+	conf.Generator = func(dim world.Dimension) world.Generator {
+		if dim == world.Overworld {
+			return terrain
+		}
+		if fallback != nil {
+			return fallback(dim)
+		}
+		return world.NopGenerator{}
 	}
 	if listenAddr == "" {
 		conf.Listeners = nil
@@ -373,6 +384,12 @@ func (r *rules) HandleDeath(p *player.Player, src world.DamageSource, keepInv *b
 }
 
 func (r *rules) HandleHurt(ctx *player.Context, damage *float64, immune bool, attackImmunity *time.Duration, src world.DamageSource) {
+	if _, fall := src.(entity.FallDamageSource); fall && r.agent != nil {
+		// AI players walk by stepping along the ground and never really fall; without a game client the
+		// server would otherwise add up those steps into bogus fall damage.
+		ctx.Cancel()
+		return
+	}
 	if immune {
 		return
 	}
@@ -406,6 +423,18 @@ func (r *rules) HandleBlockBreak(ctx *player.Context, pos cube.Pos, drops *[]ite
 		fr.Target = name
 	}
 	r.e.rec.Add(r.name, fr)
+	if r.agent != nil {
+		// A client-less player cannot walk-collect reliably, so its drops go straight into its inventory.
+		for _, d := range *drops {
+			if n, _ := p.Inventory().AddItem(d); n > 0 {
+				pk := r.frame(p, "pickup")
+				pk.Target, _ = d.Item().EncodeItem()
+				pk.Amount = float64(n)
+				r.e.rec.Add(r.name, pk)
+			}
+		}
+		*drops = nil
+	}
 }
 
 func (r *rules) HandleBlockPlace(ctx *player.Context, pos cube.Pos, b world.Block) {
@@ -447,7 +476,10 @@ func (r *rules) HandleQuit(p *player.Player) {
 // playerConfig builds the spawn configuration for a headless player with the hearts the ledger says.
 func (e *Engine) playerConfig(name string, pos mgl64.Vec3) player.Config {
 	hp := float64(e.hearts.Of(name) * 2)
-	return player.Config{Name: name, Session: session.Nop, GameMode: world.GameModeSurvival, Position: pos, Health: hp, MaxHealth: hp}
+	return player.Config{Name: name, GameMode: world.GameModeSurvival, Position: pos, Health: hp, MaxHealth: hp}
 }
 
 func stableID(name string) uuid.UUID { return uuid.NewSHA1(uuid.NameSpaceOID, []byte("zmf-ai:"+name)) }
+
+// BedrockVersion is the Minecraft: Bedrock Edition version this engine speaks.
+func BedrockVersion() string { return protocol.CurrentVersion }

@@ -60,6 +60,53 @@ func drain(e *Engine) []Event {
 	return evs
 }
 
+// A peaceful AI player must find a tree, chop it and craft a wooden sword through the real recipes.
+func TestAIPlayerGathersWoodAndCraftsSword(t *testing.T) {
+	e, err := Start(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Stop()
+	if err := e.AddAIPlayer("Woody", 0); err != nil {
+		t.Fatal(err)
+	}
+	if !e.SetGoal("Woody", "gather") || e.SetGoal("Woody", "fly to the moon") || !e.SetAllies("Woody", "A, B") {
+		t.Fatal("goal/ally validation is wrong")
+	}
+	if pose := e.Pose("Woody"); !strings.Contains(pose, `"name":"Woody"`) {
+		t.Fatalf("bad pose: %q", pose)
+	}
+	blocks := e.Blocks("Woody", 12)
+	if strings.Count(blocks, ";") < 300 || !strings.Contains(blocks, ",1;") {
+		t.Fatalf("the view should contain visible terrain with grass, got %d blocks", strings.Count(blocks, ";"))
+	}
+	if !e.Say("Woody", "hello world") {
+		t.Fatal("say failed")
+	}
+	crafted, chatted := false, false
+	deadline := time.Now().Add(240 * time.Second)
+	for time.Now().Before(deadline) && !crafted {
+		time.Sleep(500 * time.Millisecond)
+		for _, ev := range drain(e) {
+			if ev.Kind == "craft" && ev.Player == "Woody" {
+				crafted = true
+			}
+			if ev.Kind == "chat" && ev.Text == "hello world" {
+				chatted = true
+			}
+		}
+	}
+	if !chatted {
+		t.Fatal("the chat message never reached the world")
+	}
+	if !crafted {
+		t.Fatalf("no sword crafted in time; observation: %s", e.Observe("Woody"))
+	}
+	if obs := e.Observe("Woody"); !strings.Contains(obs, `"weapon":"wooden_sword"`) {
+		t.Fatalf("the sword should be in hand: %s", obs)
+	}
+}
+
 // Ten AI players on a real world: they must actually fight, and the server must move a heart on the kill.
 func TestLifestealSMPWithTenAIPlayers(t *testing.T) {
 	dir := t.TempDir()

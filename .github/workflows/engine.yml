@@ -43,7 +43,7 @@ jobs:
       - name: Build ZMFEngine.xcframework for iPhone
         run: |
           gomobile init
-          gomobile bind -target=ios -iosversion=18.0 -o ZMFEngine.xcframework .
+          gomobile bind -target=ios -iosversion=18.0 -o ZMFEngine.xcframework ./mobile
           du -sh ZMFEngine.xcframework
           find ZMFEngine.xcframework -name '*.h' | head
       - name: Upload framework

@@ -6,6 +6,7 @@ require (
 	github.com/df-mc/dragonfly v0.11.6
 	github.com/go-gl/mathgl v1.2.0
 	github.com/google/uuid v1.6.0
+	github.com/sandertv/gophertunnel v1.63.0
 	golang.org/x/mobile v0.0.0-20261210021432-8278c22f72ca
 )
 
@@ -40,7 +41,6 @@ require (
 	github.com/pion/turn/v5 v5.1.2 // indirect
 	github.com/pion/webrtc/v4 v4.2.21-0.20260920133716-91bfc6c2039f // indirect
 	github.com/sandertv/go-raknet v1.15.2-0.20260705184311-0d1fd09e2cf6 // indirect
-	github.com/sandertv/gophertunnel v1.63.0 // indirect
 	github.com/segmentio/fasthash v1.0.3 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
