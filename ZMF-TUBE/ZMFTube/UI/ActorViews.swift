@@ -180,7 +180,7 @@ struct AppearanceDNAView: View {
                 Text("Approved references are kept in the Actor Reference Vault, separate from ordinary images, and are reused in every production.")
             }
             Section("AI headshot generation") {
-                UnavailableNote(title: "Not available in v0.1.1",
+                UnavailableNote(title: "Not available in v0.2.0",
                                 detail: "No on-device image generation model is integrated yet. Add real photos (with permission) or concept art you made. Generated headshots will be labeled as generated when supported.")
             }
         }
@@ -230,7 +230,7 @@ struct VoiceDNAView: View {
                 }
                 if actor.voice.kind == .clonedModel {
                     UnavailableNote(title: "Reference-audio cloning unavailable",
-                                    detail: "No cloning model (Chatterbox, OpenVoice…) has a verified iOS runtime in v0.1.1. Lines for this actor are rendered with a default system voice and labeled as such — never as a clone.")
+                                    detail: "No cloning model (Chatterbox, OpenVoice…) has a verified iOS runtime in v0.2.0. Lines for this actor are rendered with a default system voice and labeled as such — never as a clone.")
                 }
                 VStack {
                     HStack { Text("Rate"); Slider(value: $actor.voice.rate, in: 0.3...0.65) }
@@ -324,7 +324,7 @@ struct PerformanceDNAView: View {
             }
             Section("Fine-tuning") {
                 UnavailableNote(title: "On-device actor fine-tuning unavailable",
-                                detail: "No verified on-device training implementation exists for a video model in v0.1.1, so nothing is trained. Pose sequences are stored for pose-conditioned generation when a compatible model is integrated.")
+                                detail: "No verified on-device training implementation exists for a video model in v0.2.0, so nothing is trained. Pose sequences are stored for pose-conditioned generation when a compatible model is integrated.")
             }
         }
         .onChange(of: item) { _, it in

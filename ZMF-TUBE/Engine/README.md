@@ -1,4 +1,4 @@
-# ZMF Engine — Minecraft engine for ZMF TUBE (v0.2.0 work in progress)
+# ZMF Engine — Minecraft engine for ZMF TUBE (v0.2.0)
 
 A real Minecraft: Bedrock Edition compatible world, built on the open-source
 [Dragonfly](https://github.com/df-mc/dragonfly) server (MIT), with:
@@ -16,14 +16,14 @@ A real Minecraft: Bedrock Edition compatible world, built on the open-source
 
 | Piece | Status |
 |---|---|
-| Lifesteal rules, AI players, recordings | Tested on Linux with `go test` (10 AI players, real kills) |
-| Compiles for iPhone as `ZMFEngine.xcframework` | Attempted in CI (`engine.yml`); check the latest run |
-| Linked into the ZMF TUBE app | **Not yet** |
+| Lifesteal rules, AI players, wood gathering, sword crafting, recordings | Tested on Linux with `go test` (10 AI players, real kills) |
+| Compiles for iPhone as `ZMFEngine.xcframework` | Yes — built in CI with `gomobile bind ./mobile` |
+| Linked into the ZMF TUBE app | Yes, from v0.2.0 (the IPA workflow builds the framework first) |
 | Run on a physical iPhone | **Never** — capacity targets are unverified |
-| World terrain | Flat world only (Dragonfly has no natural terrain generator); real Bedrock worlds can be opened |
-| AI behaviour | Simple utility AI: flee, fight, dig, wander. No crafting, building, pathfinding or language model yet |
+| World terrain | Simple generated hills, trees and ores (own generator); real Bedrock worlds can also be opened |
+| AI behaviour | Utility AI in Go (flee, fight, hunt, follow, hide, gather wood, craft a sword). Strategy (goals, allies, chat) is set by the app's brains. No building or real pathfinding |
 | Mobs, redstone, Nether/End content | Not provided by Dragonfly |
-| POV video rendering | Not started. Recordings are data, not video |
+| POV video | Drawn by the app (SceneKit) from `Pose` and `Blocks`; flat-coloured blocks, no Minecraft textures |
 
 ## Test
 

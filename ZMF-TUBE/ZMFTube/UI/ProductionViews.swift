@@ -221,7 +221,7 @@ struct ProductionDetailView: View {
             if e.shots.isEmpty { notes.append("S\(e.season)E\(e.number): no shots yet — write a script and build a shot list."); continue }
             if unvoiced > 0 { runner.enqueue(.renderDialogue, title: "\(p.title) S\(e.season)E\(e.number) dialogue", target: p.id, secondary: e.id, priority: 2); queued += 1 }
             if withFootage > 0 { runner.enqueue(.assembleEpisode, title: "\(p.title) S\(e.season)E\(e.number) assembly", target: p.id, secondary: e.id, priority: 1); queued += 1 }
-            if missing > 0 { notes.append("S\(e.season)E\(e.number): \(missing) of \(e.shots.count) shots need footage. Neural video generation is unavailable in v0.1.1 — film or import footage for those shots.") }
+            if missing > 0 { notes.append("S\(e.season)E\(e.number): \(missing) of \(e.shots.count) shots need footage. Neural video generation is unavailable in v0.2.0 — film or import footage for those shots.") }
         }
         preflight = "Queued \(queued) jobs in CHRONOS.\n" + notes.joined(separator: "\n")
     }
@@ -518,7 +518,7 @@ struct ShotEditorView: View {
             }
             Section("Neural generation") {
                 UnavailableNote(title: "Generate this shot with AI — unavailable",
-                                detail: "No video diffusion model with a verified iPhone runtime is integrated in v0.1.1 (see Model Manager). This button stays disabled rather than producing a fake clip.")
+                                detail: "No video diffusion model with a verified iPhone runtime is integrated in v0.2.0 (see Model Manager). This button stays disabled rather than producing a fake clip.")
             }
         }
         .navigationTitle("Shot")

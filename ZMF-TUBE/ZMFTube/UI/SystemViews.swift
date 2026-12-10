@@ -68,7 +68,7 @@ struct QueueView: View {
                 if store.db.jobs.contains(where: { $0.state == .done }) { Button("Clear completed") { runner.clearFinished() } }
             }
             Section("Live Activities") {
-                UnavailableNote(title: "Lock Screen progress", detail: "Live Activity progress needs a widget extension that is not part of v0.1.1. Local notifications report finished and failed jobs.", status: .incomplete)
+                UnavailableNote(title: "Lock Screen progress", detail: "Live Activity progress needs a widget extension that is not part of v0.2.0. Local notifications report finished and failed jobs.", status: .incomplete)
             }
         }
         .navigationTitle("CHRONOS")
@@ -277,7 +277,7 @@ struct SettingsView: View {
                 Toggle("Offline Production Mode", isOn: $store.db.settings.offlineMode)
             } footer: { Text("Blocks all network requests made by ZMF TUBE (model downloads). Every production feature with installed models keeps working.") }
             Section("About") {
-                LabeledContent("Version", value: "0.1.1 — Cast Memory & Book to Screenplay")
+                LabeledContent("Version", value: "0.2.0 — Lifesteal SMP & Virtual POV Engine")
                 LabeledContent("Developer", value: "ZMF Studios")
             }
         }
@@ -346,6 +346,11 @@ enum FeatureStatusRegistry {
         .init(area: "Analysis", feature: "Speaker identification / emotion inference", status: .incomplete, note: "Not implemented"),
         .init(area: "Analysis", feature: "Series cast memory: tag characters, find them in later episodes", status: .implementedNotDeviceTested, note: "Vision feature print + colour signature of a tagged region; works on game characters; suggestions need confirmation"),
         .init(area: "Script", feature: "PDF / EPUB / text import and book → season or feature screenplay", status: .implementedNotDeviceTested, note: "Needs JARVIS (iOS 26). Scanned PDFs and DRM books are not readable"),
+        .init(area: "Lifesteal SMP", feature: "On-phone Minecraft Bedrock server world with up to 10 client-less AI players and enforced Lifesteal hearts", status: .implementedNotDeviceTested, note: "ZMF Engine (Go + Dragonfly). Tested on a build computer, never on an iPhone. No mobs, redstone or Nether"),
+        .init(area: "Lifesteal SMP", feature: "AI player minds: personality, memory, goals, allies, rivals, betrayals, chat", status: .implementedNotDeviceTested, note: "Apple on-device model chooses strategy one player at a time; rule-based instincts otherwise"),
+        .init(area: "Lifesteal SMP", feature: "Admin-only live POV stream and up to 6 POV recordings to video", status: .experimental, note: "SceneKit/Metal, flat-coloured blocks, 848×480; frame rate is measured, not guaranteed"),
+        .init(area: "Lifesteal SMP", feature: "Running while the app is in the background", status: .restrictedByIOS, note: "The season is saved and stopped, then resumed when you return"),
+        .init(area: "Lifesteal SMP", feature: "AI voices/commentary, automatic multi-POV editing, creator upload schedules", status: .incomplete, note: "Not implemented; cut POVs together in the Video editor"),
         .init(area: "JARVIS", feature: "On-device LLM with 15 departments and production memory", status: .implementedNotDeviceTested, note: "Apple Foundation Models, iOS 26 + Apple Intelligence"),
         .init(area: "JARVIS", feature: "llama.cpp / MLX model choice and benchmarking", status: .missingModel, note: "Runtime not bundled"),
         .init(area: "Identity", feature: "GEDCOM import, casting browser, 3 separate databases", status: .implementedNotDeviceTested, note: ""),
@@ -504,7 +509,7 @@ struct LocationEditor: View {
                 }
             }
             Section("3D spatial reference") {
-                UnavailableNote(title: "RealityKit set previews", detail: "Not in v0.1.1. Any future 3D previews will be labeled as 3D renders, never as neural video.", status: .incomplete)
+                UnavailableNote(title: "RealityKit set previews", detail: "Not in v0.2.0. Any future 3D previews will be labeled as 3D renders, never as neural video.", status: .incomplete)
             }
         }
         .navigationTitle(l.name)
@@ -570,8 +575,8 @@ struct VoiceLabView: View {
                 }
             }
             Section("Cloning, dubbing & cleanup") {
-                UnavailableNote(title: "Reference-audio cloning", detail: "No cloning model runs on iPhone in v0.1.1. Authorized samples are stored for when one is integrated.")
-                UnavailableNote(title: "Speaker separation, audio cleanup, ADR", detail: "Not implemented in v0.1.1.", status: .incomplete)
+                UnavailableNote(title: "Reference-audio cloning", detail: "No cloning model runs on iPhone in v0.2.0. Authorized samples are stored for when one is integrated.")
+                UnavailableNote(title: "Speaker separation, audio cleanup, ADR", detail: "Not implemented in v0.2.0.", status: .incomplete)
             }
         }
         .navigationTitle("Voice Lab")

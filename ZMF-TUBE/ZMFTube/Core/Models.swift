@@ -21,6 +21,7 @@ enum VideoOrigin: String, Codable, CaseIterable {
     case generated = "AI generated"
     case composited = "Composited"
     case edited = "Edited / assembled"
+    case gameplayRender = "Rendered from real gameplay"
     case reference = "External reference link"
 }
 

@@ -3,7 +3,7 @@ name: Build ZMFTube.ipa
 on:
   push:
     branches: [ main, claude/dreamy-tesla-dxghs5 ]
-    paths: [ 'ZMF-TUBE/**', '!ZMF-TUBE/Engine/**', '.github/workflows/build-ipa.yml' ]
+    paths: [ 'ZMF-TUBE/**', '.github/workflows/build-ipa.yml' ]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +29,20 @@ jobs:
           sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Build the ZMF Engine (Minecraft server + AI players) for iPhone
+        working-directory: ZMF-TUBE/Engine
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          gomobile init
+          gomobile bind -target=ios -iosversion=18.0 -o ZMFEngine.xcframework ./mobile
+          du -sh ZMFEngine.xcframework
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -90,8 +104,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.1-build${{ github.run_number }}
-          name: ZMF TUBE v0.1.1 (build ${{ github.run_number }})
+          tag_name: v0.2.0-build${{ github.run_number }}
+          name: ZMF TUBE v0.2.0 (build ${{ github.run_number }})
           body: |
             Unsigned ZMFTube.ipa for iPhone (arm64, iOS 18+).
             Sign it with Signulous (or your own Apple developer certificate) before installing.

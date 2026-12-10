@@ -133,7 +133,7 @@ enum Seed {
             m("Apple speech synthesis + Personal Voice", .voice, "Built into iOS", "Apple platform terms",
               "Text-to-speech; Personal Voice only with user authorization. NOT reference-audio cloning.", "AVSpeechSynthesizer",
               "developer.apple.com/documentation/avfaudio/avspeechsynthesizer", .implementedNotDeviceTested, "Labeled as system speech, never as cloning.", builtIn: true),
-            m("Qwen2.5 0.5B / 1.5B Instruct (GGUF)", .language, "≈0.4–1.1 GB (Q4)", "Apache-2.0", "Local LLM", "llama.cpp (not bundled in v0.1.1)",
+            m("Qwen2.5 0.5B / 1.5B Instruct (GGUF)", .language, "≈0.4–1.1 GB (Q4)", "Apache-2.0", "Local LLM", "llama.cpp (not bundled in v0.2.0)",
               "huggingface.co/Qwen", .missingModel, "Runtime not integrated yet; weights can be stored but not executed."),
             m("Gemma 3 1B (GGUF)", .language, "≈0.8 GB (Q4)", "Gemma Terms of Use", "Local LLM", "llama.cpp (not bundled)",
               "huggingface.co/google", .missingModel, "Runtime not integrated yet."),
@@ -142,7 +142,7 @@ enum Seed {
             m("SmolLM2 1.7B Instruct", .language, "≈1.0 GB (Q4)", "Apache-2.0", "Local LLM", "llama.cpp / MLX (not bundled)",
               "huggingface.co/HuggingFaceTB", .missingModel, "Runtime not integrated yet."),
             m("whisper.cpp base / small", .transcription, "≈150–500 MB", "MIT", "Multilingual transcription", "whisper.cpp (not bundled)",
-              "github.com/ggml-org/whisper.cpp", .missingModel, "Apple Speech is used instead in v0.1.1."),
+              "github.com/ggml-org/whisper.cpp", .missingModel, "Apple Speech is used instead in v0.2.0."),
             m("Wan 2.1 T2V 1.3B", .video, "≈8 GB fp16 (more with T5 encoder)", "Apache-2.0", "Text/image-to-video",
               "No verified iOS runtime", "huggingface.co/Wan-AI", .hardwareIncompatible,
               "Reference requirement ≈8 GB VRAM plus a multi-GB text encoder; exceeds the per-app memory budget of an 8 GB iPhone without an unverified quantized mobile port."),
@@ -173,7 +173,7 @@ enum Seed {
               .hardwareIncompatible, "Listed for completeness. Far beyond iPhone memory."),
             m("Apple ml-stable-diffusion (Core ML)", .image, "≈1.5–2.5 GB", "Model-specific (e.g. CreativeML OpenRAIL-M)",
               "Text-to-image headshots", "Core ML (compiled .mlmodelc resources)", "github.com/apple/ml-stable-diffusion", .missingModel,
-              "Pipeline package not linked in v0.1.1; .mlmodel files can be load-tested in Model Manager."),
+              "Pipeline package not linked in v0.2.0; .mlmodel files can be load-tested in Model Manager."),
             m("Stable Diffusion 1.5 (Core ML, palettized)", .image, "≈1–2 GB", "CreativeML OpenRAIL-M", "Text-to-image; the image model best proven on iPhone",
               "Core ML via Apple ml-stable-diffusion (pipeline not linked)", "huggingface.co/apple", .missingModel,
               "Apple publishes Core ML conversions that run on iPhone. ZMF TUBE can load-test the model files but does not include the generation pipeline yet."),
@@ -218,7 +218,7 @@ enum Seed {
             m("Real-ESRGAN", .upscale, "≈65 MB", "BSD-3-Clause", "Super-resolution upscaling", "Core ML conversion needed",
               "github.com/xinntao/Real-ESRGAN", .missingModel, "Not integrated."),
             m("Wav2Lip / LatentSync", .lipSync, "varies", "Research / restricted licenses — verify", "Lip synchronization", "No verified iOS runtime",
-              "—", .missingModel, "Lip sync unavailable in v0.1.1.")
+              "—", .missingModel, "Lip sync unavailable in v0.2.0.")
         ]
     }
 }

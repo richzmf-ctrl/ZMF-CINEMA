@@ -33,8 +33,10 @@ struct ZMFTubeApp: App {
             case .background:
                 store.unlocked = false
                 runner.scheduleBackgroundIfNeeded()
+                SMPStore.shared.appDidEnterBackground()
             case .active:
                 runner.kick()
+                SMPStore.shared.appDidBecomeActive()
             default: break
             }
         }

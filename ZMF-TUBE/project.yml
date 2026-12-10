@@ -8,8 +8,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
-    MARKETING_VERSION: "0.1.1"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "4"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
     TARGETED_DEVICE_FAMILY: "1"
     ENABLE_BITCODE: NO
@@ -19,6 +19,9 @@ targets:
     platform: iOS
     sources:
       - path: ZMFTube
+    dependencies:
+      - framework: Engine/ZMFEngine.xcframework
+        embed: false
     info:
       path: Config/Info.plist
       properties:
@@ -50,6 +53,7 @@ targets:
         NSPhotoLibraryUsageDescription: ZMF TUBE imports videos and reference photos you choose from your library.
         NSPhotoLibraryAddUsageDescription: ZMF TUBE saves finished productions to your Photos library when you ask it to.
         NSSpeechRecognitionUsageDescription: ZMF TUBE transcribes dialogue in imported videos using on-device speech recognition only.
+        NSLocalNetworkUsageDescription: ZMF TUBE can let Minecraft on your own Wi-Fi join the Lifesteal SMP server running on this iPhone, if you switch that on.
         NSFaceIDUsageDescription: Face ID protects your family tree, actor vault, voice lab and private productions.
         ITSAppUsesNonExemptEncryption: false
         CFBundleDocumentTypes:
@@ -63,6 +67,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zmfstudios.zmftube
         PRODUCT_NAME: ZMFTube
+        OTHER_LDFLAGS: ["-lresolv"]
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: NO

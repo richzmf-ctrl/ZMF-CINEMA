@@ -162,4 +162,40 @@ final class ZMFTubeTests: XCTestCase {
         // Nothing that is not built into iOS may be presented as working.
         XCTAssertTrue(all.filter { !$0.builtIn }.allSatisfy { $0.status == .missingModel || $0.status == .hardwareIncompatible })
     }
+
+    // MARK: v0.2.0 — Lifesteal SMP brains
+
+    func testBrainReplyParsing() {
+        let known = ["GrimTide", "PixelMarlow"]
+        let d = SMPBrain.parse("GOAL: hunt:grimtide\nALLIES: PixelMarlow, Nobody\nSAY: \"You are mine.\"\nWHY: He has the most hearts.", known: known)
+        XCTAssertEqual(d?.goal, "hunt:GrimTide")
+        XCTAssertEqual(d?.allies ?? [], ["PixelMarlow"])
+        XCTAssertEqual(d?.say, "You are mine.")
+        // A goal naming a player who does not exist is rejected instead of being passed to the game.
+        XCTAssertNil(SMPBrain.parse("GOAL: hunt:Herobrine\nWHY: test", known: known))
+        XCTAssertEqual(SMPBrain.parse("goal: none\nsay: nothing", known: known)?.goal, "")
+    }
+
+    func testInstinctBrain() {
+        var c = SMPCreator(name: "Tester", personality: "", aggression: 0.9, loyalty: 0.1, bravery: 0.9, talkative: 0)
+        let unarmed = SMPObservation(name: "Tester", hearts: 10, health: 20, weapon: "", inventory: [:], goal: "", allies: [], nearby: [])
+        XCTAssertEqual(SMPBrain.instinct(c, unarmed).goal, "gather")
+        let armed = SMPObservation(name: "Tester", hearts: 10, health: 20, weapon: "wooden_sword", inventory: [:], goal: "", allies: [],
+                                   nearby: [.init(name: "A", distance: 5, hearts: 10, health: 20, weapon: nil), .init(name: "B", distance: 9, hearts: 4, health: 6, weapon: nil)])
+        XCTAssertEqual(SMPBrain.instinct(c, armed).goal, "hunt:B")
+        c.bravery = 0.2
+        let weak = SMPObservation(name: "Tester", hearts: 2, health: 20, weapon: "wooden_sword", inventory: [:], goal: "", allies: [], nearby: [])
+        XCTAssertEqual(SMPBrain.instinct(c, weak).goal, "hide")
+        XCTAssertNil(SMPBrain.instinct(c, weak).say)
+    }
+
+    func testEngineEventDecoding() throws {
+        let json = #"[{"time":1,"kind":"kill","player":"A","other":"B","hearts":11},{"time":2,"kind":"chat","player":"B","text":"gg"}]"#
+        let events = try JSONDecoder().decode([SMPEvent].self, from: Data(json.utf8))
+        XCTAssertEqual(events.count, 2)
+        XCTAssertEqual(events[0].line, "A killed B and now has 11 hearts")
+        let pose = #"{"name":"A","x":1.5,"y":70,"z":-3.5,"yaw":90,"pitch":10,"hp":20,"max":22,"held":"wooden_sword","dead":false,"time":120,"others":[{"name":"B","x":2,"y":70,"z":0,"yaw":0,"hp":18,"max":20,"held":""}]}"#
+        let p = try JSONDecoder().decode(POVPose.self, from: Data(pose.utf8))
+        XCTAssertEqual(p.others.first?.name, "B")
+    }
 }

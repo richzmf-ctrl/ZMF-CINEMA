@@ -50,6 +50,7 @@ struct CreateHubView: View {
                     NavigationLink { ReleaseCalendarView() } label: { Label("Release calendar", systemImage: "calendar") }
                 }
                 Section("Creator network") {
+                    NavigationLink { Protected(reason: "The Lifesteal SMP control room and its live streams are admin only.") { SMPControlRoomView() } } label: { Label("Lifesteal SMP — AI creators play Minecraft", systemImage: "gamecontroller.fill") }
                     NavigationLink { CreatorStudioView() } label: { Label("Creator Studio — AI YouTubers", systemImage: "person.2.wave.2") }
                 }
                 Section("System") {

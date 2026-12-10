@@ -92,6 +92,19 @@ enum Jarvis {
         throw JarvisError.unavailable(availabilityDescription)
     }
 
+    /// Single-turn generation with caller-supplied instructions (used by the SMP player brains).
+    static func respond(instructions: String, prompt: String) async throws -> String {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            guard isAvailable else { throw JarvisError.unavailable(availabilityDescription) }
+            let session = LanguageModelSession(instructions: instructions)
+            let response = try await session.respond(to: prompt)
+            return response.content
+        }
+        #endif
+        throw JarvisError.unavailable(availabilityDescription)
+    }
+
     /// Long-form script generation: writes in sections, carrying a continuity summary between calls so the
     /// small context window never truncates the episode.
     static func writeScriptSection(production: Production, episode: Episode, sectionIndex: Int, totalSections: Int,

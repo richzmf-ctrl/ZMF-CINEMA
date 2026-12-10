@@ -1,4 +1,4 @@
-# ZMF TUBE v0.1.1 — Implementation Status
+# ZMF TUBE v0.2.0 — Implementation Status
 
 Legend: **Implemented — not device-tested** means the code is written against Apple frameworks and builds in CI, but nobody has yet run it on a physical iPhone 16 Pro. No feature is marked "tested on physical iPhone", because no device testing was possible while it was developed.
 
@@ -46,3 +46,15 @@ Legend: **Implemented — not device-tested** means the code is written against 
 | Privacy | Face ID lock, file protection, internet activity log, backup export, full deletion | Implemented — not device-tested | |
 | Hardware | Memory, thermal, battery, storage and GPU detection; MPS GPU and Accelerate CPU benchmark | Implemented — not device-tested | Neural Engine can't be queried directly |
 | Platform | RealityKit location previews | Incomplete | |
+
+## v0.2.0 — Lifesteal SMP
+
+| Feature | Status | Notes |
+|---|---|---|
+| On-phone Bedrock-format server world, 10 client-less AI players, Lifesteal rules | Implemented — not device-tested | Go engine tested with `go test` on Linux; compiled for iOS in CI |
+| AI minds (personality, memory, goals, allies, rivals, chat) | Implemented — not device-tested | Apple on-device model, one request at a time; instinct rules as fallback |
+| Admin-only live POV stream | Experimental | SceneKit, flat-coloured blocks |
+| Up to 6 POV recordings to .mp4 | Experimental | Offscreen SceneKit + AVAssetWriter, target 12 fps, measured fps shown |
+| Publish recordings to ZMF TUBE | Implemented — not device-tested | Private first; publish or edit |
+| Background play | Restricted by iOS | Saved and stopped on background, resumed on return |
+| Voices, auto-editing, schedules, 30-creator scale, non-Apple local LLM | Incomplete | Not implemented |

@@ -275,7 +275,7 @@ struct VideoGenerationStatusView: View {
     var body: some View {
         List {
             Section {
-                UnavailableNote(title: "Neural video generation is not available in v0.1.1",
+                UnavailableNote(title: "Neural video generation is not available in v0.2.0",
                                 detail: "ZMF TUBE will not fake this. Every candidate below was evaluated for a verified iPhone runtime and memory budget. When a compatible model is integrated through an app update, the Shot Studio's Generate button will enable and every clip will be labeled AI generated.")
             }
             Section("Evaluated video models") {

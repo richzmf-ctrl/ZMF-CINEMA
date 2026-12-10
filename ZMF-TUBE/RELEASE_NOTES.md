@@ -1,3 +1,28 @@
+# ZMF TUBE v0.2.0 — Lifesteal SMP & Virtual POV Engine
+
+## New
+- **Lifesteal SMP — Season 1** (Create → Lifesteal SMP). A Minecraft Bedrock-format server world runs inside the
+  app with up to 10 AI players who have no game client and need no accounts. Kills move a heart, 0 hearts
+  eliminates, a player can give up a heart to revive someone. All enforced by the server, saved between sessions.
+- **AI creators with minds**: 10 starter personalities (editable, add your own). Each keeps memories of real
+  events, a goal, allies and rivals. Apple's on-device model picks strategy and chat one player at a time;
+  rule-based instincts take over when it is unavailable or the phone is hot. Bodies gather wood, craft a sword
+  from real recipes, fight, flee, follow and hide.
+- **Admin-only live stream**: watch any AI player's first-person view live, with hearts, health, held item, the
+  player's current thinking and a live event feed. Behind Face ID when the lock is on.
+- **POV recording**: record up to 6 points of view at once to 848×480 video. Recordings land in your library as
+  private videos; publish one directly or cut several together in the Video editor first.
+- Optional: let a real Minecraft Bedrock client on your Wi-Fi join the world.
+
+## Known limitations
+- **Never run on a physical iPhone.** The engine is tested on a build computer only. The 10-player and
+  6-recording targets are goals, not verified capacity. Recording frame rate is measured and shown.
+- The picture is drawn with flat-coloured blocks and box-shaped players. The app ships no Minecraft textures.
+- Bedrock Edition format (via Dragonfly), not Java Edition. No mobs, redstone, Nether or End.
+- iOS suspends apps in the background: the season is saved and stopped when you leave, and resumes on return.
+- No AI voices or commentary, no automatic multi-POV editing, no per-creator upload schedules yet.
+- Play is simple: no building, no mining for ore, straight-line movement instead of pathfinding.
+
 # ZMF TUBE v0.1.1 — Cast Memory & Book to Screenplay
 
 ## New
