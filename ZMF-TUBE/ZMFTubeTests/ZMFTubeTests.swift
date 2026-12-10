@@ -198,4 +198,47 @@ final class ZMFTubeTests: XCTestCase {
         let p = try JSONDecoder().decode(POVPose.self, from: Data(pose.utf8))
         XCTAssertEqual(p.others.first?.name, "B")
     }
+
+    /// Runs the real engine inside the iOS test host: world, two AI players, POV feed, mesh and a short video.
+    func testEngineRunsInsideTheApp() throws {
+        try XCTSkipUnless(EngineBridge.isLinked, "engine framework not linked")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("smp-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let b = EngineBridge()
+        XCTAssertNil(b.start(dataDir: dir.path, listen: ""))
+        defer { b.stop() }
+        XCTAssertNil(b.addAI("Alpha", aggression: 0.9))
+        XCTAssertNil(b.addAI("Beta", aggression: 0.1))
+        Thread.sleep(forTimeInterval: 2)
+        let pose = try JSONDecoder().decode(POVPose.self, from: Data(b.pose("Alpha").utf8))
+        XCTAssertEqual(pose.others.map { $0.name }, ["Beta"])
+        let blocks = b.blocks("Alpha", radius: 12)
+        XCTAssertGreaterThan(blocks.split(separator: ";").count, 100)
+        XCTAssertNotNil(try? JSONDecoder().decode(SMPObservation.self, from: Data(b.observe("Alpha").utf8)))
+        XCTAssertEqual((try JSONDecoder().decode([SMPRow].self, from: Data(b.snapshot().utf8))).filter { $0.online }.count, 2)
+        XCTAssertTrue(b.setGoal("Alpha", "hunt:Beta"))
+
+        let world = POVWorld()
+        world.apply(pose)
+        world.setBlocks(blocks, for: "Alpha")
+        let url = dir.appendingPathComponent("take.mp4")
+        guard let take = POVTake(name: "Alpha", world: world, url: url) else {
+            print("ZMF-POV: no Metal device or writer in this simulator; video step not run")
+            return
+        }
+        for _ in 0..<10 {
+            if let p = try? JSONDecoder().decode(POVPose.self, from: Data(b.pose("Alpha").utf8)) { world.apply(p) }
+            take.capture(hud: "Alpha  10 hearts")
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        let frames = take.frames
+        let done = expectation(description: "video closed")
+        var ok = false
+        take.finish { ok = $0; done.fulfill() }
+        wait(for: [done], timeout: 20)
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        print("ZMF-POV: frames=\(frames) ok=\(ok) bytes=\(size ?? 0) error=\(take.failed ?? "none")")
+        XCTAssertGreaterThan(frames, 0)
+        XCTAssertTrue(ok)
+    }
 }
