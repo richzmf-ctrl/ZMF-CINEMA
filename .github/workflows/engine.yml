@@ -1,0 +1,53 @@
+name: ZMF Engine
+
+on:
+  push:
+    branches: [ main, claude/dreamy-tesla-dxghs5 ]
+    paths: [ 'ZMF-TUBE/Engine/**', '.github/workflows/engine.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ZMF-TUBE/Engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - name: Test engine (10 AI players, Lifesteal, recordings)
+        run: go test -count=1 -v ./...
+
+  ios-framework:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ZMF-TUBE/Engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - name: Install gomobile
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build ZMFEngine.xcframework for iPhone
+        run: |
+          gomobile init
+          gomobile bind -target=ios -iosversion=18.0 -o ZMFEngine.xcframework .
+          du -sh ZMFEngine.xcframework
+          find ZMFEngine.xcframework -name '*.h' | head
+      - name: Upload framework
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZMFEngine-xcframework
+          path: ZMF-TUBE/Engine/ZMFEngine.xcframework

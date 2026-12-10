@@ -3,7 +3,7 @@ name: Build ZMFTube.ipa
 on:
   push:
     branches: [ main, claude/dreamy-tesla-dxghs5 ]
-    paths: [ 'ZMF-TUBE/**', '.github/workflows/build-ipa.yml' ]
+    paths: [ 'ZMF-TUBE/**', '!ZMF-TUBE/Engine/**', '.github/workflows/build-ipa.yml' ]
   workflow_dispatch:
 
 permissions:
