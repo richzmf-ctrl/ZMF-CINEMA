@@ -8,8 +8,11 @@
 - **Voices follow the series cast.** Dialogue is voiced with the actor assigned in the series cast list, in every episode.
 - **Book to Screenplay.** Import a PDF, EPUB or text file. Choose a season (episode count and minutes per episode) or a feature film (length). JARVIS reads the whole book part by part, plans every episode, creates the production with its characters, and writes the screenplay section by section in the CHRONOS queue, saving after every step.
 - Export a production's full screenplay as a text file.
+- **Open books from Files.** Hold a PDF or EPUB in the Files app, tap Share / Open With and choose ZMF TUBE.
+- **Bigger model catalog.** 22 more entries in Model Manager, including LTX-Video 2B (regular and distilled/quantized), stable-diffusion.cpp, AnimateDiff, Wan 2.1 VACE, CogVideoX-2B and more image, language, voice, lip-sync and identity models. The catalog now updates on existing installs. These are catalog entries with honest status: none of the new models can run in the app yet.
 
 ## Fixed
+- EPUB files could not be chosen or imported. The picker now accepts any file and detects PDF/EPUB from its contents, folder-style EPUBs are supported, and import errors are shown in an alert.
 - Dialogue rendering used the character's default actor even when the production's cast list said otherwise.
 - "Create episode from this manifest" always numbered into season 1.
 

@@ -153,4 +153,13 @@ final class ZMFTubeTests: XCTestCase {
         let shot = try JSONDecoder().decode(ManifestShot.self, from: Data(shotJSON.utf8))
         XCTAssertNil(shot.roleTags)
     }
+
+    func testCatalogIsHonestAndUnique() {
+        let all = Seed.modelCatalog()
+        XCTAssertEqual(Set(all.map { $0.name }).count, all.count, "catalog names must be unique (they are the merge key)")
+        XCTAssertTrue(all.contains { $0.name == "LTX-Video (2B)" })
+        XCTAssertTrue(all.contains { $0.name == "stable-diffusion.cpp (video)" })
+        // Nothing that is not built into iOS may be presented as working.
+        XCTAssertTrue(all.filter { !$0.builtIn }.allSatisfy { $0.status == .missingModel || $0.status == .hardwareIncompatible })
+    }
 }
