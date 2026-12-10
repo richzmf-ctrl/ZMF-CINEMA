@@ -1,0 +1,88 @@
+name: ZMFTube
+options:
+  bundleIdPrefix: com.zmfstudios
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_BITCODE: NO
+targets:
+  ZMFTube:
+    type: application
+    platform: iOS
+    sources:
+      - path: ZMFTube
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: ZMF TUBE
+        CFBundleName: ZMFTube
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: AccentColor
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiredDeviceCapabilities:
+          - arm64
+          - metal
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIUserInterfaceStyle: Dark
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: false
+        UIBackgroundModes:
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.zmfstudios.zmftube.production
+        NSCameraUsageDescription: ZMF TUBE uses the camera to film your own footage for hybrid live-action productions.
+        NSMicrophoneUsageDescription: ZMF TUBE records authorized voice samples and dialogue on this iPhone. Audio never leaves the device.
+        NSPhotoLibraryUsageDescription: ZMF TUBE imports videos and reference photos you choose from your library.
+        NSPhotoLibraryAddUsageDescription: ZMF TUBE saves finished productions to your Photos library when you ask it to.
+        NSSpeechRecognitionUsageDescription: ZMF TUBE transcribes dialogue in imported videos using on-device speech recognition only.
+        NSFaceIDUsageDescription: Face ID protects your family tree, actor vault, voice lab and private productions.
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zmfstudios.zmftube
+        PRODUCT_NAME: ZMFTube
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+  ZMFTubeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ZMFTubeTests
+    dependencies:
+      - target: ZMFTube
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ZMFTube.app/ZMFTube"
+schemes:
+  ZMFTube:
+    build:
+      targets:
+        ZMFTube: all
+        ZMFTubeTests: [test]
+    test:
+      targets:
+        - ZMFTubeTests

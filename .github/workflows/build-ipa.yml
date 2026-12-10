@@ -1,0 +1,101 @@
+name: Build ZMFTube.ipa
+
+on:
+  push:
+    branches: [ main, claude/dreamy-tesla-dxghs5 ]
+    paths: [ 'ZMF-TUBE/**', '.github/workflows/build-ipa.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ZMF-TUBE
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Select newest installed Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          XC=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          if [ -z "$XC" ]; then XC=/Applications/Xcode.app; fi
+          echo "Using $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build app for arm64 iPhone (unsigned)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild \
+            -project ZMFTube.xcodeproj \
+            -scheme ZMFTube \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build/xcodebuild.log | grep -E "error:|warning: unre|BUILD" || true
+          test -d build/DerivedData/Build/Products/Release-iphoneos/ZMFTube.app || (grep -E "error:" -A3 build/xcodebuild.log | head -100; exit 1)
+
+      - name: Package unsigned ZMFTube.ipa
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/ZMFTube.app dist/Payload/
+          cd dist
+          zip -qry ZMFTube.ipa Payload
+          ls -lh ZMFTube.ipa
+          shasum -a 256 ZMFTube.ipa | tee ZMFTube.ipa.sha256
+
+      - name: Run unit tests on iPhone simulator
+        continue-on-error: true
+        run: |
+          SIM=$(xcrun simctl list devices available | grep -E "iPhone 16 Pro \(" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+          if [ -z "$SIM" ]; then SIM=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/'); fi
+          echo "Simulator: $SIM"
+          xcodebuild test -project ZMFTube.xcodeproj -scheme ZMFTube -destination "id=$SIM" \
+            CODE_SIGNING_ALLOWED=NO | tail -40
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZMFTube-ipa
+          path: |
+            ZMF-TUBE/dist/ZMFTube.ipa
+            ZMF-TUBE/dist/ZMFTube.ipa.sha256
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: ZMF-TUBE/build/xcodebuild.log
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-build${{ github.run_number }}
+          name: ZMF TUBE v0.1.0 (build ${{ github.run_number }})
+          body: |
+            Unsigned ZMFTube.ipa for iPhone (arm64, iOS 18+).
+            Sign it with Signulous (or your own Apple developer certificate) before installing.
+            See docs/IMPLEMENTATION_STATUS.md for exactly what works in this build.
+          files: |
+            ZMF-TUBE/dist/ZMFTube.ipa
+            ZMF-TUBE/dist/ZMFTube.ipa.sha256
