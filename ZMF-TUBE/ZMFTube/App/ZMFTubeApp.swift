@@ -44,6 +44,7 @@ struct ZMFTubeApp: App {
 struct RootView: View {
     @EnvironmentObject var store: AppStore
     @State private var tab = 0
+    @State private var openResult: String?
 
     var body: some View {
         TabView(selection: $tab) {
@@ -56,6 +57,18 @@ struct RootView: View {
         .fullScreenCover(isPresented: Binding(get: { !store.db.settings.onboarded }, set: { _ in })) {
             WelcomeView()
         }
+        // A PDF or EPUB opened from Files / the Share Sheet lands here.
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            Task {
+                let r = await store.importBook(from: url)
+                openResult = r.ok ? r.message + " Find it in Create → Book to Screenplay." : r.message
+                if r.ok { tab = 2 }
+            }
+        }
+        .alert("Book import", isPresented: Binding(get: { openResult != nil }, set: { if !$0 { openResult = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(openResult ?? "") }
     }
 }
 

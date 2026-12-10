@@ -8,10 +8,12 @@ struct BookLibraryView: View {
     @State private var showImporter = false
     @State private var importing = false
     @State private var message: String?
+    @State private var failed = false
 
+    /// Deliberately broad: some EPUBs are tagged as generic files, archives or folders, and a narrow list
+    /// leaves them greyed out in the picker. The real format is detected from the file's contents.
     static var bookTypes: [UTType] {
-        var t: [UTType] = [.pdf, .plainText]
-        if let epub = UTType("org.idpf.epub-container") { t.append(epub) }
+        var t: [UTType] = [.pdf, .epub, .plainText, .text, .zip, .archive, .data, .item, .package, .folder]
         if let epub = UTType(filenameExtension: "epub"), !t.contains(epub) { t.append(epub) }
         return t
     }
@@ -22,9 +24,10 @@ struct BookLibraryView: View {
                 Text("Import a book or manuscript as a PDF or EPUB. JARVIS reads all of it on this iPhone, plans a season or a feature film of the length you choose, and writes the screenplay section by section.")
                     .font(.caption).foregroundStyle(ZMF.muted)
                 Button { showImporter = true } label: {
-                    HStack { if importing { ProgressView() } else { Image(systemName: "square.and.arrow.down") }; Text(importing ? "Reading the file…" : "Import PDF or EPUB") }
+                    HStack { if importing { ProgressView() } else { Image(systemName: "square.and.arrow.down") }; Text(importing ? "Reading the file…" : "Import PDF or EPUB from Files") }
                 }.disabled(importing)
-                if let message { Text(message).font(.caption2).foregroundStyle(.orange) }
+                if let message { Text(message).font(.caption).foregroundStyle(failed ? Color.orange : Color.green) }
+                Text("You can also open a PDF or EPUB from the Files app: hold the file, tap Share (or Open With), and choose ZMF TUBE.").font(.caption2).foregroundStyle(ZMF.muted)
                 if !Jarvis.isAvailable {
                     Text("JARVIS: \(Jarvis.availabilityDescription). Books can be imported now, but writing the screenplay needs the on-device model.").font(.caption2).foregroundStyle(.orange)
                 }
@@ -55,31 +58,21 @@ struct BookLibraryView: View {
         .fileImporter(isPresented: $showImporter, allowedContentTypes: Self.bookTypes) { result in
             switch result {
             case .success(let url): importBook(url)
-            case .failure(let error): message = error.localizedDescription
+            case .failure(let error): message = error.localizedDescription; failed = true
             }
         }
+        .alert("Could not import this file", isPresented: $failed) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(message ?? "") }
     }
 
     func importBook(_ url: URL) {
         importing = true
         message = nil
-        let scoped = url.startAccessingSecurityScopedResource()
         Task {
-            do {
-                let ex = try await Task.detached(priority: .userInitiated) { () -> BookImporter.Extracted in
-                    try BookImporter.extract(from: url)
-                }.value
-                let name = UUID().uuidString + ".txt"
-                try ex.text.write(to: AppPaths.books.appendingPathComponent(name), atomically: true, encoding: .utf8)
-                let words = ex.text.split(whereSeparator: { $0 == " " || $0 == "\n" }).count
-                var lib = store.library
-                lib.books.insert(SourceBook(title: ex.title, author: ex.author, format: ex.format, textFileName: name, wordCount: words), at: 0)
-                store.library = lib
-                message = "Imported \"\(ex.title)\" — \(words.formatted()) words."
-            } catch {
-                message = error.localizedDescription
-            }
-            if scoped { url.stopAccessingSecurityScopedResource() }
+            let r = await store.importBook(from: url)
+            message = r.message
+            failed = !r.ok
             importing = false
         }
     }

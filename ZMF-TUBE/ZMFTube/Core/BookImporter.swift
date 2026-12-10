@@ -212,24 +212,54 @@ enum BookImporter {
         var format: String
     }
 
+    /// Copies a picked file (or EPUB folder package) into the app's work folder so it can be read after the
+    /// Files permission ends. iCloud files are downloaded by the file coordinator first.
+    static func localCopy(of url: URL) throws -> URL {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let dest = AppPaths.work.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
+        var coordError: NSError?
+        var copyError: Error?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { readable in
+            do { try FileManager.default.copyItem(at: readable, to: dest) } catch { copyError = error }
+        }
+        if let coordError { throw BookImportError.unreadable(coordError.localizedDescription) }
+        if let copyError { throw BookImportError.unreadable(copyError.localizedDescription) }
+        return dest
+    }
+
+    /// Detects the format from the file's contents, not its name, so mislabeled files still import.
     static func extract(from url: URL) throws -> Extracted {
         let fallback = url.deletingPathExtension().lastPathComponent
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else {
+            throw BookImportError.unreadable("the file is not available on this iPhone (if it is in iCloud, download it in Files first)")
+        }
         var result: Extracted
-        switch url.pathExtension.lowercased() {
-        case "pdf":
-            result = try pdf(url, fallbackTitle: fallback)
-        case "epub":
+        if isDir.boolValue {
+            // Some EPUBs (for example ones saved by Apple apps) are folders instead of ZIP files.
+            let root = url
+            result = try epub(fallbackTitle: fallback) { path in
+                try? Data(contentsOf: root.appendingPathComponent(path))
+            }
+        } else {
             let data: Data
             do { data = try Data(contentsOf: url, options: .mappedIfSafe) } catch { throw BookImportError.unreadable(error.localizedDescription) }
-            result = try epub(data: data, fallbackTitle: fallback)
-        default:
-            guard let data = try? Data(contentsOf: url) else { throw BookImportError.unreadable("file could not be opened") }
-            let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
-            result = Extracted(title: fallback, author: "", text: text, format: "Text")
+            let head = [UInt8](data.prefix(4))
+            if head.starts(with: [0x25, 0x50, 0x44, 0x46]) {            // %PDF
+                result = try pdf(url, fallbackTitle: fallback)
+            } else if head.starts(with: [0x50, 0x4B]) {                 // PK (ZIP → EPUB)
+                result = try epub(data: data, fallbackTitle: fallback)
+            } else if url.pathExtension.lowercased() == "pdf" {
+                result = try pdf(url, fallbackTitle: fallback)
+            } else {
+                let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                result = Extracted(title: fallback, author: "", text: text, format: "Text")
+            }
         }
         result.text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if result.text.count < 200 {
-            throw BookImportError.noText("No readable text was found. If this is a scanned PDF (pages are pictures), it has no text to read — text recognition for scans is not included in this version.")
+            throw BookImportError.noText("No readable text was found in this file. If it is a scanned PDF (pages are pictures) there is no text to read, and copy-protected books cannot be read.")
         }
         return result
     }
@@ -265,36 +295,88 @@ enum BookImporter {
 
     static func epub(data: Data, fallbackTitle: String) throws -> Extracted {
         let zip = try MiniZip(data: data)
-        if zip.entries["META-INF/encryption.xml"] != nil, zip.entries["META-INF/rights.xml"] != nil {
+        // Exact name first, then a case-insensitive match (some EPUBs disagree with themselves about case).
+        let lowered = Dictionary(zip.entries.keys.map { ($0.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
+        return try epub(fallbackTitle: fallbackTitle) { path in
+            if zip.entries[path] != nil { return try? zip.contents(of: path) }
+            if let alt = lowered[path.lowercased()] { return try? zip.contents(of: alt) }
+            return nil
+        }
+    }
+
+    /// EPUB parsing over any container: `read` returns the bytes of a path inside the book, or nil.
+    static func epub(fallbackTitle: String, read: (String) -> Data?) throws -> Extracted {
+        if read("META-INF/encryption.xml") != nil, read("META-INF/rights.xml") != nil {
             throw BookImportError.unreadable("this EPUB is copy-protected (DRM). ZMF TUBE does not remove DRM.")
         }
-        let container = string(try zip.contents(of: "META-INF/container.xml"))
-        guard let opfPath = Rx.all("<rootfile\\b[^>]*>", container).compactMap({ Rx.attr("full-path", $0[0]) }).first else {
+        guard let containerData = read("META-INF/container.xml") else {
+            throw BookImportError.unreadable("this is not an EPUB (META-INF/container.xml is missing)")
+        }
+        let container = string(containerData)
+        guard let opfRaw = Rx.all("<rootfile\\b[^>]*>", container).compactMap({ Rx.attr("full-path", $0[0]) }).first else {
             throw BookImportError.unreadable("EPUB has no package file")
         }
-        let opf = string(try zip.contents(of: opfPath))
+        let opfPath = normalize(opfRaw.removingPercentEncoding ?? opfRaw)
+        guard let opfData = read(opfPath) else { throw BookImportError.unreadable("EPUB package file \(opfPath) is missing") }
+        let opf = string(opfData)
         let dir = (opfPath as NSString).deletingLastPathComponent
 
         var hrefByID: [String: String] = [:]
+        var htmlHrefs: [String] = []
         for tag in Rx.all("<item\\b[^>]*>", opf) {
-            if let id = Rx.attr("id", tag[0]), let href = Rx.attr("href", tag[0]) { hrefByID[id] = href }
+            guard let href = Rx.attr("href", tag[0]) else { continue }
+            if let id = Rx.attr("id", tag[0]) { hrefByID[id] = href }
+            let type = (Rx.attr("media-type", tag[0]) ?? "").lowercased()
+            if type.contains("html") { htmlHrefs.append(href) }
         }
-        let spine = Rx.all("<itemref\\b[^>]*>", opf).compactMap { Rx.attr("idref", $0[0]) }
-        guard !spine.isEmpty else { throw BookImportError.unreadable("EPUB has no reading order") }
+        var order = Rx.all("<itemref\\b[^>]*>", opf).compactMap { Rx.attr("idref", $0[0]) }.compactMap { hrefByID[$0] }
+        if order.isEmpty { order = htmlHrefs }      // broken spine: fall back to manifest order
+        guard !order.isEmpty else { throw BookImportError.unreadable("EPUB has no readable chapters") }
 
         var parts: [String] = []
-        for id in spine {
-            guard var href = hrefByID[id] else { continue }
+        for item in order {
+            var href = item
             if let hash = href.firstIndex(of: "#") { href = String(href[..<hash]) }
             href = HTMLText.decodeEntities(href)
             let decoded = href.removingPercentEncoding ?? href
-            let path = normalize(dir.isEmpty ? decoded : dir + "/" + decoded)
-            guard let raw = try? zip.contents(of: path) else { continue }
+            var raw: Data? = nil
+            for candidate in [decoded, href] where raw == nil {
+                raw = read(normalize(dir.isEmpty ? candidate : dir + "/" + candidate))
+            }
+            guard let raw else { continue }
             let text = HTMLText.plain(string(raw))
             if !text.isEmpty { parts.append(text) }
         }
         let title = Rx.all("<dc:title[^>]*>(.*?)</dc:title>", opf).first.map { HTMLText.plain($0[1]) } ?? ""
         let author = Rx.all("<dc:creator[^>]*>(.*?)</dc:creator>", opf).first.map { HTMLText.plain($0[1]) } ?? ""
         return Extracted(title: title.isEmpty ? fallbackTitle : title, author: author, text: parts.joined(separator: "\n\n"), format: "EPUB")
+    }
+}
+
+// MARK: - Shared import entry point (file picker and "Open in ZMF TUBE")
+
+extension AppStore {
+    /// Imports a book and returns a message for the user. Never throws: failures come back as the message.
+    func importBook(from url: URL) async -> (ok: Bool, message: String) {
+        do {
+            let ex = try await Task.detached(priority: .userInitiated) { () -> BookImporter.Extracted in
+                let local = try BookImporter.localCopy(of: url)
+                defer { try? FileManager.default.removeItem(at: local) }
+                var e = try BookImporter.extract(from: local)
+                // The work copy has a random prefix; prefer the original file name as the fallback title.
+                let original = url.deletingPathExtension().lastPathComponent
+                if e.title.hasSuffix(original) { e.title = original }
+                return e
+            }.value
+            let name = UUID().uuidString + ".txt"
+            try ex.text.write(to: AppPaths.books.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            let words = ex.text.split(whereSeparator: { $0 == " " || $0 == "\n" }).count
+            var lib = library
+            lib.books.insert(SourceBook(title: ex.title, author: ex.author, format: ex.format, textFileName: name, wordCount: words), at: 0)
+            library = lib
+            return (true, "Imported \"\(ex.title)\" (\(ex.format)) — \(words.formatted()) words.")
+        } catch {
+            return (false, error.localizedDescription)
+        }
     }
 }
