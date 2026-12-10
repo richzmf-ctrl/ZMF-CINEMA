@@ -16,8 +16,9 @@ enum AppPaths {
     static var exports: URL { root.appendingPathComponent("Exports", isDirectory: true) }
     static var models: URL { root.appendingPathComponent("Models", isDirectory: true) }
     static var work: URL { root.appendingPathComponent("Work", isDirectory: true) }
+    static var books: URL { root.appendingPathComponent("Books", isDirectory: true) }
 
-    static var all: [URL] { [data, media, thumbs, audio, references, poses, exports, models, work] }
+    static var all: [URL] { [data, media, thumbs, audio, references, poses, exports, models, work, books] }
 
     static func prepare() {
         let fm = FileManager.default
@@ -70,6 +71,9 @@ final class AppStore: ObservableObject {
     @Published var genealogy: [GenealogyPerson] = [] { didSet { save(genealogy, "genealogy.json") } }
     @Published var actors: [DigitalActor] = [] { didSet { save(actors, "actors.json") } }
     @Published var characters: [FictionalCharacter] = [] { didSet { save(characters, "characters.json") } }
+    // v0.1.1: series cast memory and the book library live in their own files.
+    @Published var castMemory: [CastMemoryEntry] = [] { didSet { save(castMemory, "castmemory.json") } }
+    @Published var library = BookLibrary() { didSet { save(library, "books.json") } }
 
     @Published var unlocked = false
     private var loading = true
@@ -80,6 +84,8 @@ final class AppStore: ObservableObject {
         genealogy = load("genealogy.json") ?? []
         actors = load("actors.json") ?? []
         characters = load("characters.json") ?? []
+        castMemory = load("castmemory.json") ?? []
+        library = load("books.json") ?? BookLibrary()
         loading = false
         Seed.applyIfNeeded(self)
         // Jobs that were running when the app was terminated go back to the queue (checkpoint recovery).
@@ -219,7 +225,10 @@ final class AppStore: ObservableObject {
         genealogy = []
         actors = []
         characters = []
+        castMemory = []
+        library = BookLibrary()
         loading = false
+        save(castMemory, "castmemory.json"); save(library, "books.json")
         save(db, "network.json"); save(genealogy, "genealogy.json"); save(actors, "actors.json"); save(characters, "characters.json")
         Seed.applyIfNeeded(self)
     }

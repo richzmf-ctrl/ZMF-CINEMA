@@ -126,7 +126,7 @@ enum Hardware {
         let cpuDt = max(Date().timeIntervalSince(s), 1e-6)
         let cpu = 2.0 * Double(m * m * m) * Double(reps) / cpuDt / 1e9
 
-        let note = "Neural Engine cannot be queried directly; it is used only through Core ML models with computeUnits = .all. No Core ML generation model is bundled in v0.1.0, so no ANE benchmark is reported."
+        let note = "Neural Engine cannot be queried directly; it is used only through Core ML models with computeUnits = .all. No Core ML generation model is bundled in v0.1.1, so no ANE benchmark is reported."
         let thermal: String
         switch ProcessInfo.processInfo.thermalState {
         case .nominal: thermal = "Nominal"

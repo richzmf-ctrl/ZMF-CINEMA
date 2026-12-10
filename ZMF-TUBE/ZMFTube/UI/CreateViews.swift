@@ -24,6 +24,7 @@ struct CreateHubView: View {
                         }
                     }
                     NavigationLink { ProductionsListView() } label: { Label("Productions & episodes", systemImage: "film.stack") }
+                    NavigationLink { BookLibraryView() } label: { Label("Book to Screenplay (PDF / EPUB)", systemImage: "book.pages") }
                 }
                 Section("Characters & cast") {
                     NavigationLink { CharacterStudioView() } label: { Label("Custom Characters (no family tree needed)", systemImage: "person.crop.rectangle.stack") }
@@ -131,7 +132,10 @@ struct JarvisView: View {
         messages.append(ChatMessage(fromUser: true, department: department, text: text))
         busy = true
         let dept = department
-        let memory = store.production(productionID)?.memory ?? []
+        var memory = store.production(productionID)?.memory ?? []
+        if let p = store.production(productionID), !p.castSlots.isEmpty {
+            memory.append("Series cast (character played by actor): " + String(store.castDescription(p).prefix(500)))
+        }
         let context = messages.suffix(6).map { ($0.fromUser ? "User: " : "Assistant: ") + $0.text }.joined(separator: "\n")
         Task {
             do {

@@ -74,7 +74,7 @@ struct EditorView: View {
                     HStack { if exporting { ProgressView() }; Text("Export MP4 to ZMF TUBE").bold() }
                 }.disabled(clips.isEmpty || exporting)
                 if let status { Text(status).font(.caption) }
-            } footer: { Text("Rendered with AVFoundation on this iPhone. Colour grading, transitions and burned-in subtitles are not implemented in v0.1.0; subtitles export as .srt from episode assembly.") }
+            } footer: { Text("Rendered with AVFoundation on this iPhone. Colour grading, transitions and burned-in subtitles are not implemented in v0.1.1; subtitles export as .srt from episode assembly.") }
         }
         .toolbar { EditButton() }
         .navigationTitle("Video editor")

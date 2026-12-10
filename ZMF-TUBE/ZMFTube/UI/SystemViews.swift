@@ -68,7 +68,7 @@ struct QueueView: View {
                 if store.db.jobs.contains(where: { $0.state == .done }) { Button("Clear completed") { runner.clearFinished() } }
             }
             Section("Live Activities") {
-                UnavailableNote(title: "Lock Screen progress", detail: "Live Activity progress needs a widget extension that is not part of v0.1.0. Local notifications report finished and failed jobs.", status: .incomplete)
+                UnavailableNote(title: "Lock Screen progress", detail: "Live Activity progress needs a widget extension that is not part of v0.1.1. Local notifications report finished and failed jobs.", status: .incomplete)
             }
         }
         .navigationTitle("CHRONOS")
@@ -277,7 +277,7 @@ struct SettingsView: View {
                 Toggle("Offline Production Mode", isOn: $store.db.settings.offlineMode)
             } footer: { Text("Blocks all network requests made by ZMF TUBE (model downloads). Every production feature with installed models keeps working.") }
             Section("About") {
-                LabeledContent("Version", value: "0.1.0 — The Mobile Live-Action Revolution")
+                LabeledContent("Version", value: "0.1.1 — Cast Memory & Book to Screenplay")
                 LabeledContent("Developer", value: "ZMF Studios")
             }
         }
@@ -344,6 +344,8 @@ enum FeatureStatusRegistry {
         .init(area: "Analysis", feature: "Shot detection, Vision faces/bodies/scene labels, scene manifest", status: .implementedNotDeviceTested, note: "Histogram cut detection + Vision"),
         .init(area: "Analysis", feature: "Dialogue transcription", status: .implementedNotDeviceTested, note: "Apple Speech, on-device only"),
         .init(area: "Analysis", feature: "Speaker identification / emotion inference", status: .incomplete, note: "Not implemented"),
+        .init(area: "Analysis", feature: "Series cast memory: tag characters, find them in later episodes", status: .implementedNotDeviceTested, note: "Vision feature print + colour signature of a tagged region; works on game characters; suggestions need confirmation"),
+        .init(area: "Script", feature: "PDF / EPUB / text import and book → season or feature screenplay", status: .implementedNotDeviceTested, note: "Needs JARVIS (iOS 26). Scanned PDFs and DRM books are not readable"),
         .init(area: "JARVIS", feature: "On-device LLM with 15 departments and production memory", status: .implementedNotDeviceTested, note: "Apple Foundation Models, iOS 26 + Apple Intelligence"),
         .init(area: "JARVIS", feature: "llama.cpp / MLX model choice and benchmarking", status: .missingModel, note: "Runtime not bundled"),
         .init(area: "Identity", feature: "GEDCOM import, casting browser, 3 separate databases", status: .implementedNotDeviceTested, note: ""),
@@ -502,7 +504,7 @@ struct LocationEditor: View {
                 }
             }
             Section("3D spatial reference") {
-                UnavailableNote(title: "RealityKit set previews", detail: "Not in v0.1.0. Any future 3D previews will be labeled as 3D renders, never as neural video.", status: .incomplete)
+                UnavailableNote(title: "RealityKit set previews", detail: "Not in v0.1.1. Any future 3D previews will be labeled as 3D renders, never as neural video.", status: .incomplete)
             }
         }
         .navigationTitle(l.name)
@@ -568,8 +570,8 @@ struct VoiceLabView: View {
                 }
             }
             Section("Cloning, dubbing & cleanup") {
-                UnavailableNote(title: "Reference-audio cloning", detail: "No cloning model runs on iPhone in v0.1.0. Authorized samples are stored for when one is integrated.")
-                UnavailableNote(title: "Speaker separation, audio cleanup, ADR", detail: "Not implemented in v0.1.0.", status: .incomplete)
+                UnavailableNote(title: "Reference-audio cloning", detail: "No cloning model runs on iPhone in v0.1.1. Authorized samples are stored for when one is integrated.")
+                UnavailableNote(title: "Speaker separation, audio cleanup, ADR", detail: "Not implemented in v0.1.1.", status: .incomplete)
             }
         }
         .navigationTitle("Voice Lab")

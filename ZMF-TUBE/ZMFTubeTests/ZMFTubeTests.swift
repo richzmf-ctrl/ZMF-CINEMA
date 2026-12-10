@@ -93,4 +93,64 @@ final class ZMFTubeTests: XCTestCase {
         XCTAssertFalse(video.isEmpty)
         XCTAssertTrue(video.allSatisfy { $0.status != .implementedNotDeviceTested && $0.status != .testedOnDevice })
     }
+
+    // MARK: v0.1.1
+
+    func testEPUBImport() throws {
+        let b64 = "UEsDBBQAAAAAAAAAIQBvYassFAAAABQAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi9lcHViK3ppcFBLAwQUAAAACAC5rIpdHgvXyZkAAADdAAAAFgAAAE1FVEEtSU5GL2NvbnRhaW5lci54bWxVjsEOwiAQRH+l4Wpa9EoAExPPmvgFK90qEXYJUKN/L3qoeptk5s2M3j5i6O6Yi2cyYjOsxdZqx1TBE+Z/p2tZKkbMmRRD8UURRCyqOsUJaWQ3R6SqPjG1lAirM3OdfMDyld00h9AnqFcjDvvd8STfQMMHTpPoIo4e+vpMaASkFLyD2o5IxnMqDXM3uOCqLQlptfzpl8uufQFQSwMEFAAAAAgAuayKXXSru8T0AAAAwQEAABEAAABPRUJQUy9jb250ZW50Lm9wZo2RwW7DIAyGXwUh7TQNJ9lhUkWo1GfoaTcEToMKARFvyd5+jCatpl12tf/vsy3L4xo8+8Q8uzj1vBUNPyqZtLnqC7LSm+aej0TpALAsi3A2DSLmC3RN8wYxDfwBvxZYyYCkrSZ9gw/W3Pn0kX1lrQH0GHCiGVrRQqGsOZAjj+o8IjvjTOwU41XCvf6TMBk1xazeRY1grv29KmEfXZbQkxtKRElHGNiYceg54Upgxk6sIwXPmbM9Nx1nAa3TL/SVsOc6Je+MpnIQ1NhzOYPD5qlEy3/7nrqm3ZX/UsFjuzm5CW/yoiz+Ki4j4G+xq+xGwPYi9Q1QSwMEFAAAAAgAuayKXSBfUp2LAAAAswAAABUAAABPRUJQUy90ZXh0L2NoIDEueGh0bWwljsEKwjAQRH9lodCjaUQ8mCUXTwriN6xmIWLahHTRBvHfTc1phzczzKKXMVj0TM6iPCSwXVA1gbOUetLnHkPMh8zui6oxVK1xi67UtrZHT0k4w3Xi6mmLyV4oE/Q0JgPnOMGbwpMd+DjyBlVaEyepdO47vR9MIGHou2U76J2BF+cCK2pR1XbU/9kfUEsDBBQAAAAIALmsil1nwmnHQwAAAEkAAAAUAAAAT0VCUFMvdGV4dC9jaDIueGh0bWyzySjJzbGzScpPqbSzyTC0c85ILChJLVIIKc+30QfybQrsQjJSFVLy84tskor07fILUvNSU/Rs9AvsbPQhuvTBRgAAUEsBAhQDFAAAAAAAAAAhAG9hqywUAAAAFAAAAAgAAAAAAAAAAAAAAIABAAAAAG1pbWV0eXBlUEsBAhQDFAAAAAgAuayKXR4L18mZAAAA3QAAABYAAAAAAAAAAAAAAIABOgAAAE1FVEEtSU5GL2NvbnRhaW5lci54bWxQSwECFAMUAAAACAC5rIpddKu7xPQAAADBAQAAEQAAAAAAAAAAAAAAgAEHAQAAT0VCUFMvY29udGVudC5vcGZQSwECFAMUAAAACAC5rIpdIF9SnYsAAACzAAAAFQAAAAAAAAAAAAAAgAEqAgAAT0VCUFMvdGV4dC9jaCAxLnhodG1sUEsBAhQDFAAAAAgAuayKXWfCacdDAAAASQAAABQAAAAAAAAAAAAAAIAB6AIAAE9FQlBTL3RleHQvY2gyLnhodG1sUEsFBgAAAAAFAAUAPgEAAF0DAAAAAA=="
+        let data = try XCTUnwrap(Data(base64Encoded: b64))
+        let book = try BookImporter.epub(data: data, fallbackTitle: "fallback")
+        XCTAssertEqual(book.title, "The Test Book")
+        XCTAssertEqual(book.author, "Z. Tester")
+        XCTAssertTrue(book.text.contains("Mara & Jon walked home."))
+        XCTAssertTrue(book.text.contains("late — very late"))
+        XCTAssertFalse(book.text.contains("color:red"))
+        let one = try XCTUnwrap(book.text.range(of: "Chapter One"))
+        let two = try XCTUnwrap(book.text.range(of: "Chapter Two"))
+        XCTAssertTrue(one.lowerBound < two.lowerBound, "spine order must be respected")
+    }
+
+    func testBookChunksAndPlanning() {
+        let para = String(repeating: "word ", count: 150)
+        let text = Array(repeating: para, count: 40).joined(separator: "\n\n")
+        let chunks = BookAdapter.chunks(text, limit: 2000)
+        XCTAssertTrue(chunks.count > 10)
+        XCTAssertTrue(chunks.allSatisfy { $0.count <= 2000 })
+        XCTAssertEqual(chunks.joined(separator: " ").split(separator: " ").count, 150 * 40)
+        XCTAssertEqual(BookAdapter.chunks(String(repeating: "x", count: 5000), limit: 2000).count, 3)
+
+        XCTAssertEqual(BookAdapter.sections(forMinutes: 22), 15)
+        // Every episode gets source material, even when the book is shorter than the season.
+        for i in 0..<10 { XCTAssertFalse(BookAdapter.slice(3, groups: 10, index: i).isEmpty) }
+        XCTAssertEqual(BookAdapter.slice(10, groups: 2, index: 0), 0..<5)
+        XCTAssertEqual(BookAdapter.slice(10, groups: 2, index: 1), 5..<10)
+
+        let parsed = BookAdapter.parseTitleLogline("**TITLE:** \"The Long Road\"\nLOGLINE: Two friends leave home.", fallbackTitle: "Episode 1")
+        XCTAssertEqual(parsed.title, "The Long Road")
+        XCTAssertEqual(parsed.logline, "Two friends leave home.")
+        let cast = BookAdapter.parseCharacters("1. Mara | A stubborn pilot\n- Jon — her brother\nThis line is far too long to be the name of any character at all in the story")
+        XCTAssertEqual(cast.map { $0.name }, ["Mara", "Jon"])
+    }
+
+    func testCastMemoryMatching() {
+        func sample(_ v: [Float], _ c: [Float]) -> AppearanceSample { AppearanceSample(print: v, color: c) }
+        let slotA = UUID(), slotB = UUID(), pid = UUID()
+        let memory = [CastMemoryEntry(productionID: pid, slotID: slotA, samples: [sample([1, 0, 0], [1, 0])]),
+                      CastMemoryEntry(productionID: pid, slotID: slotB, samples: [sample([0, 1, 0], [0, 1])])]
+        let regions = [RegionFeatures(rect: CGRect(x: 0, y: 0, width: 0.5, height: 1), print: [0.9, 0.1, 0], color: [0.9, 0.1]),
+                       RegionFeatures(rect: CGRect(x: 0.5, y: 0, width: 0.5, height: 1), print: [0, 1, 0.1], color: [0.1, 0.9]),
+                       RegionFeatures(rect: CGRect(x: 0.2, y: 0, width: 0.2, height: 0.2), print: [0, 0, 1], color: [0.5, 0.5])]
+        let found = CastRecognizer.suggest(regions: regions, memory: memory, threshold: 0.8)
+        XCTAssertEqual(found.count, 2)
+        XCTAssertEqual(found.first { $0.slotID == slotA }?.rect.minX, 0)
+        XCTAssertEqual(found.first { $0.slotID == slotB }?.rect.minX, 0.5)
+        XCTAssertTrue(CastRecognizer.suggest(regions: [regions[2]], memory: memory, threshold: 0.8).isEmpty)
+    }
+
+    func testOldDataStillLoads() throws {
+        // v0.1.0 manifests and episodes have none of the v0.1.1 fields.
+        let shotJSON = #"{"id":"00000000-0000-0000-0000-000000000001","sceneIndex":0,"shotIndex":0,"start":0,"end":2,"faceCount":0,"bodyCount":0,"labels":[],"brightness":0.5,"motion":0,"cameraNote":"","dialogue":"","confidence":0.5,"needsReview":false,"reconstruction":""}"#
+        let shot = try JSONDecoder().decode(ManifestShot.self, from: Data(shotJSON.utf8))
+        XCTAssertNil(shot.roleTags)
+    }
 }

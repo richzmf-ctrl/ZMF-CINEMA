@@ -42,7 +42,7 @@ final class ModelStore: ObservableObject {
         do {
             var req = URLRequest(url: url)
             req.httpMethod = "GET"
-            req.setValue("ZMFTube/0.1.0", forHTTPHeaderField: "User-Agent")
+            req.setValue("ZMFTube/0.1.1", forHTTPHeaderField: "User-Agent")
             let (tmp, response) = try await URLSession.shared.download(for: req)
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(code) else {
@@ -111,17 +111,17 @@ final class ModelStore: ObservableObject {
         if ext == "mlmodel" || ext == "mlpackage" {
             let r = await Hardware.loadTestCoreML(url)
             entry.status = r.ok ? .implementedNotDeviceTested : .hardwareIncompatible
-            entry.testNote = r.ok ? "Core ML load test passed. " + r.report + " No production stage uses this model yet in v0.1.0." : r.report
+            entry.testNote = r.ok ? "Core ML load test passed. " + r.report + " No production stage uses this model yet in v0.1.1." : r.report
             entry.benchmark = r.report
         } else if ext == "gguf" {
             entry.status = .missingModel
-            entry.testNote = "Weights stored. GGUF needs the llama.cpp runtime, which is not bundled in v0.1.0 — not marked compatible."
+            entry.testNote = "Weights stored. GGUF needs the llama.cpp runtime, which is not bundled in v0.1.1 — not marked compatible."
         } else if ["safetensors", "pt", "pth", "ckpt", "bin", "onnx"].contains(ext) {
             entry.status = .missingModel
-            entry.testNote = "Weights stored. No iOS runtime for .\(ext) is integrated in v0.1.0 — not marked compatible."
+            entry.testNote = "Weights stored. No iOS runtime for .\(ext) is integrated in v0.1.1 — not marked compatible."
         } else {
             entry.status = .missingModel
-            entry.testNote = "Stored, but this file type has no runtime in ZMF TUBE v0.1.0."
+            entry.testNote = "Stored, but this file type has no runtime in ZMF TUBE v0.1.1."
         }
         return entry
     }

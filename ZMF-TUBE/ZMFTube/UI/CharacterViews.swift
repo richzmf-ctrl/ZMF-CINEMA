@@ -104,7 +104,7 @@ struct CharacterEditorView: View {
                     InitialsAvatar(name: c.name, hex: c.colorHex, size: 72, imageURL: AppPaths.reference(c.portraitFileName))
                     VStack(alignment: .leading) {
                         PhotosPicker(selection: $portraitItem, matching: .images) { Text("Set concept art (your image)") }
-                        Text("Concept art is your own image. AI portrait generation is not available in v0.1.0.").font(.caption2).foregroundStyle(ZMF.muted)
+                        Text("Concept art is your own image. AI portrait generation is not available in v0.1.1.").font(.caption2).foregroundStyle(ZMF.muted)
                     }
                 }
                 TextField("Name", text: binding.name).font(.title3.bold())

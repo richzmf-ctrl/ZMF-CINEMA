@@ -95,7 +95,9 @@ enum Jarvis {
     /// Long-form script generation: writes in sections, carrying a continuity summary between calls so the
     /// small context window never truncates the episode.
     static func writeScriptSection(production: Production, episode: Episode, sectionIndex: Int, totalSections: Int,
-                                   cast: String) async throws -> (section: String, summary: String) {
+                                   cast: String, beat: String? = nil) async throws -> (section: String, summary: String) {
+        let beatText = beat ?? ""
+        let beatLine = beatText.isEmpty ? "Continue the story naturally." : "This section must dramatize these story events, in order: " + beatText
         let prompt = """
         Production: \(production.title) — style: \(production.style.rawValue), mode: \(production.mode.rawValue).
         Series bible: \(production.bible)
@@ -103,6 +105,7 @@ enum Jarvis {
         Episode S\(episode.season)E\(episode.number) "\(episode.title)". Logline: \(episode.logline)
         Story so far in this episode: \(episode.continuitySummary.isEmpty ? "(beginning of episode)" : episode.continuitySummary)
         Write section \(sectionIndex + 1) of \(totalSections) (about 1–2 pages, roughly 90 seconds of screen time).
+        \(beatLine)
         \(sectionIndex == totalSections - 1 ? "Bring the episode to a satisfying ending with a hook for the next episode." : "End on a moment that leads into the next section.")
         Use only original dialogue.
         """

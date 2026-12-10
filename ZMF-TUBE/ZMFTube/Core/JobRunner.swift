@@ -225,7 +225,8 @@ final class JobRunner: ObservableObject {
                     if cancelled() { throw AnalysisError.cancelled }
                     let line = prod.episodes[ei].shots[si].dialogue[li]
                     if line.audioFileName != nil { continue }
-                    let actor = store.actor(store.character(line.characterID)?.actorID)
+                    // The series cast list decides whose voice a character has, in every episode.
+                    let actor = store.castActor(forCharacter: line.characterID, in: prod)
                     let voice = actor?.voice ?? VoiceDNA()
                     if voice.kind == .none || voice.kind == .clonedModel { fallback += 1 }
                     let (name, dur) = try await SpeechFileRenderer.renderLine(line.text, voice: voice)
@@ -298,6 +299,9 @@ final class JobRunner: ObservableObject {
         case .generateVideo:
             throw JobError.noVideoModel
 
+        case .adaptBook:
+            return try await runAdaptation(planID: job.targetID, progress: progress, cancelled: cancelled)
+
         case .benchmark:
             progress(0.1, "Running GPU and CPU benchmark…")
             let r = await Task.detached(priority: .userInitiated) { Hardware.runBenchmark() }.value
@@ -314,7 +318,7 @@ enum JobError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missing(let w): return "The \(w) for this job no longer exists."
-        case .noVideoModel: return "No compatible on-device neural video generation model is integrated in ZMF TUBE v0.1.0. Nothing was generated, and no photos or slideshows were substituted. See Model Manager → Video generation."
+        case .noVideoModel: return "No compatible on-device neural video generation model is integrated in ZMF TUBE v0.1.1. Nothing was generated, and no photos or slideshows were substituted. See Model Manager → Video generation."
         }
     }
 }

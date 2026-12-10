@@ -72,6 +72,7 @@ struct ProductionDetailView: View {
     @EnvironmentObject var runner: JobRunner
     let productionID: UUID
     @State private var preflight: String?
+    @State private var screenplayURL: URL?
 
     var binding: Binding<Production> {
         Binding(get: { store.production(productionID) ?? Production(title: "Deleted") }, set: { store.update($0) })
@@ -125,6 +126,8 @@ struct ProductionDetailView: View {
                     x.episodes.append(Episode(season: season, number: n, title: "Episode \(n)"))
                     binding.wrappedValue = x
                 }
+                Button("Export full screenplay (.txt)") { screenplayURL = exportScreenplay(p) }
+                    .disabled(p.episodes.allSatisfy { $0.scriptSections.isEmpty })
                 Button("Start next season") {
                     var x = binding.wrappedValue
                     let season = (x.episodes.map { $0.season }.max() ?? 0) + 1
@@ -142,6 +145,17 @@ struct ProductionDetailView: View {
         }
         .navigationTitle(p.kind == .myStreet ? "MyStreet Studio" : "Production")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: Binding(get: { screenplayURL.map { IdentURL(url: $0) } }, set: { screenplayURL = $0?.url })) { ShareSheet(items: [$0.url]) }
+    }
+
+    func exportScreenplay(_ p: Production) -> URL? {
+        let safe = p.title.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
+        let base = safe.isEmpty ? "screenplay" : String(safe.prefix(40))
+        let url = AppPaths.exports.appendingPathComponent(base + "-screenplay.txt")
+        do {
+            try BookAdapter.screenplayText(production: p, episodes: p.episodes).write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch { return nil }
     }
 
     @ViewBuilder func castSection(_ p: Production) -> some View {
@@ -154,8 +168,9 @@ struct ProductionDetailView: View {
                 var x = binding.wrappedValue; x.castSlots.append(CastSlot(roleName: "New role")); binding.wrappedValue = x
             }
             Button { autoCast() } label: { Label("Auto-cast unlocked roles", systemImage: "wand.and.stars") }
+            NavigationLink { SeriesCastView(productionID: p.id) } label: { Label("Series cast memory — who plays who", systemImage: "person.2.badge.key") }
         } header: { Text("Casting") } footer: {
-            Text("Rename any role (for example to a WorldFamilyTree name). Assign a custom character and an approved actor. Locked roles are never changed by auto-casting.")
+            Text("Rename any role (for example to a WorldFamilyTree name). Assign a custom character and an approved actor. This cast is shared by every episode of the series, and locked roles are never changed by auto-casting.")
         }
     }
 
@@ -184,7 +199,9 @@ struct ProductionDetailView: View {
                 if var c = store.character(x.castSlots[i].characterID), c.actorID == nil || !c.actorLocked { c.actorID = aid; store.update(c) }
             }
         }
+        let old = binding.wrappedValue
         binding.wrappedValue = x
+        store.recordCastChanges(old: old, new: x)
     }
 
     func score(_ a: DigitalActor) -> Int {
@@ -204,7 +221,7 @@ struct ProductionDetailView: View {
             if e.shots.isEmpty { notes.append("S\(e.season)E\(e.number): no shots yet — write a script and build a shot list."); continue }
             if unvoiced > 0 { runner.enqueue(.renderDialogue, title: "\(p.title) S\(e.season)E\(e.number) dialogue", target: p.id, secondary: e.id, priority: 2); queued += 1 }
             if withFootage > 0 { runner.enqueue(.assembleEpisode, title: "\(p.title) S\(e.season)E\(e.number) assembly", target: p.id, secondary: e.id, priority: 1); queued += 1 }
-            if missing > 0 { notes.append("S\(e.season)E\(e.number): \(missing) of \(e.shots.count) shots need footage. Neural video generation is unavailable in v0.1.0 — film or import footage for those shots.") }
+            if missing > 0 { notes.append("S\(e.season)E\(e.number): \(missing) of \(e.shots.count) shots need footage. Neural video generation is unavailable in v0.1.1 — film or import footage for those shots.") }
         }
         preflight = "Queued \(queued) jobs in CHRONOS.\n" + notes.joined(separator: "\n")
     }
@@ -219,8 +236,10 @@ struct CastSlotRow: View {
         Binding(get: { store.production(productionID)?.castSlots.first { $0.id == slotID } ?? CastSlot(roleName: "") },
                 set: { new in
                     guard var p = store.production(productionID), let i = p.castSlots.firstIndex(where: { $0.id == slotID }) else { return }
+                    let old = p
                     p.castSlots[i] = new
                     store.update(p)
+                    store.recordCastChanges(old: old, new: p)
                 })
     }
 
@@ -348,8 +367,10 @@ struct EpisodeView: View {
         let total = max(plannedSections, e.scriptSections.count + 1)
         Task {
             do {
-                let r = try await Jarvis.writeScriptSection(production: p, episode: e, sectionIndex: e.scriptSections.count,
-                                                            totalSections: total, cast: store.castDescription(p))
+                let k = e.scriptSections.count
+                let beat = e.outline.flatMap { $0.indices.contains(k) ? $0[k] : nil }
+                let r = try await Jarvis.writeScriptSection(production: p, episode: e, sectionIndex: k,
+                                                            totalSections: total, cast: store.castDescription(p), beat: beat)
                 var x = binding.wrappedValue
                 x.scriptSections.append(r.section)
                 x.continuitySummary = r.summary
@@ -497,7 +518,7 @@ struct ShotEditorView: View {
             }
             Section("Neural generation") {
                 UnavailableNote(title: "Generate this shot with AI — unavailable",
-                                detail: "No video diffusion model with a verified iPhone runtime is integrated in v0.1.0 (see Model Manager). This button stays disabled rather than producing a fake clip.")
+                                detail: "No video diffusion model with a verified iPhone runtime is integrated in v0.1.1 (see Model Manager). This button stays disabled rather than producing a fake clip.")
             }
         }
         .navigationTitle("Shot")

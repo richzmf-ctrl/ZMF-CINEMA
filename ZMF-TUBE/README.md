@@ -1,5 +1,5 @@
 # ZMF TUBE — AI Creator Network
-**v0.1.0 — The Mobile Live-Action Revolution** · ZMF Studios · native iOS (Swift / SwiftUI) · iPhone 16 Pro (A18 Pro), iOS 18+
+**v0.1.1 — Cast Memory & Book to Screenplay** · ZMF Studios · native iOS (Swift / SwiftUI) · iPhone 16 Pro (A18 Pro), iOS 18+
 
 ZMF TUBE is a personal streaming network and on-device production studio. Everything runs on the iPhone. There is no cloud inference, no companion PC, no paid API and no telemetry.
 
@@ -11,7 +11,7 @@ ZMF TUBE is a personal streaming network and on-device production studio. Everyt
 2. Upload the contents of this folder (keep the `.github/workflows` folder). On iPhone, the easiest way is the GitHub website: open the repo, choose **Add file → Upload files**, and upload the unzipped folders. Alternatively, ask Claude to push the code for you once the repo exists.
 3. Pushing to `main` starts **Actions → "Build ZMFTube.ipa"**. You can also run it by hand from the Actions tab with **Run workflow**.
 4. Download the result in one of two places:
-   - **Releases**: `v0.1.0-buildN` → `ZMFTube.ipa`
+   - **Releases**: `v0.1.1-buildN` → `ZMFTube.ipa`
    - **Actions run → Artifacts**: `ZMFTube-ipa`
 5. Sign and install it with **Signulous**: upload `ZMFTube.ipa` to your Signulous dashboard and install it on your iPhone. Your own Apple Developer certificate also works.
 

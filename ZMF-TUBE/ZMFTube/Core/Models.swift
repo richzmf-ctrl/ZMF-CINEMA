@@ -457,6 +457,7 @@ struct Episode: Identifiable, Codable, Hashable {
     var shots: [Shot] = []
     var exportedVideoID: UUID?
     var lastExportNote: String = ""
+    var outline: [String]?            // one story beat per script section (book adaptations)
 
     var script: String { scriptSections.joined(separator: "\n\n") }
 }
@@ -505,6 +506,7 @@ struct ManifestShot: Identifiable, Codable, Hashable {
     var confidence: Double = 0
     var needsReview: Bool = false
     var reconstruction: String = ""
+    var roleTags: [RoleTag]?          // optional so v0.1.1 data still loads
 }
 
 struct SceneManifest: Identifiable, Codable, Hashable {
@@ -515,6 +517,7 @@ struct SceneManifest: Identifiable, Codable, Hashable {
     var shots: [ManifestShot] = []
     var transcript: [TranscriptSegment] = []
     var transcriptionNote: String = ""
+    var productionID: UUID?           // the series this source belongs to (cast memory)
 }
 
 // MARK: - Jobs (CHRONOS)
@@ -525,6 +528,7 @@ enum JobKind: String, Codable, CaseIterable {
     case renderDialogue = "Render dialogue audio"
     case assembleEpisode = "Assemble & export episode"
     case generateVideo = "Generate neural video"
+    case adaptBook = "Adapt book to screenplay"
     case benchmark = "Hardware benchmark"
 }
 

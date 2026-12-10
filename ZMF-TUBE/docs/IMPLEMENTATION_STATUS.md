@@ -1,4 +1,4 @@
-# ZMF TUBE v0.1.0 — Implementation Status
+# ZMF TUBE v0.1.1 — Implementation Status
 
 Legend: **Implemented — not device-tested** means the code is written against Apple frameworks and builds in CI, but nobody has yet run it on a physical iPhone 16 Pro. No feature is marked "tested on physical iPhone", because no device testing was possible while it was developed.
 
@@ -13,6 +13,8 @@ Legend: **Implemented — not device-tested** means the code is written against 
 | Understanding | Shot detection, faces, body poses, scene labels, brightness, camera-motion heuristic | Implemented — not device-tested | Frames are sampled sequentially at 160 px; the whole video is never loaded into memory |
 | Understanding | Dialogue transcription | Implemented — not device-tested | Apple Speech with `requiresOnDeviceRecognition`; refuses to fall back to a server |
 | Understanding | Speaker identification, emotion inference, weather | Incomplete | |
+| Understanding | **Series cast memory**: tag characters on shots, find them in later episodes (works on game characters) | Implemented — not device-tested | Vision feature print + colour signature of the tagged region. Suggestions need your confirmation; thresholds untuned on device |
+| Script | **PDF / EPUB / text import → season or feature screenplay** | Implemented — not device-tested | Needs JARVIS. Checkpointed CHRONOS job. No OCR for scanned PDFs; DRM EPUBs refused |
 | Identity | GEDCOM import, casting browser, 3 separate databases | Implemented — not device-tested | genealogy.json, actors.json and characters.json are separate files |
 | Identity | **Custom Characters (no WorldFamilyTree needed)** | Implemented — not device-tested | Create from templates, fictional relationships, casting, locks, "create actor from character", borrowed Performance DNA |
 | Identity | Digital Actor Studio, Actor Reference Vault, permission records | Implemented — not device-tested | Living-person actors can't be cast until likeness consent is recorded |

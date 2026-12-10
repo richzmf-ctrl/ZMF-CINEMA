@@ -72,7 +72,7 @@ struct WelcomeView: View {
                         .overlay(Image(systemName: "play.fill").foregroundStyle(.white))
                     Text("ZMF TUBE").font(.largeTitle.weight(.black))
                 }
-                Text("AI Creator Network · v0.1.0").font(.headline).foregroundStyle(ZMF.muted)
+                Text("AI Creator Network · v0.1.1").font(.headline).foregroundStyle(ZMF.muted)
                 Text("Everything runs on this iPhone. Your family tree, actors, voices and productions stay local. The internet is only used when you choose to download model weights.")
                     .font(.callout)
                 VStack(alignment: .leading, spacing: 8) {

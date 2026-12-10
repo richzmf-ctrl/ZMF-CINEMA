@@ -1,3 +1,25 @@
+# ZMF TUBE v0.1.1 — Cast Memory & Book to Screenplay
+
+## New
+- **Series cast memory.** Every production keeps one cast list for the whole series. "Series cast memory" shows who plays who, which episodes each role appears in, and a dated history of every recast. One tap locks the whole cast.
+- **Tag characters on source shots — including Minecraft-style game characters.** In a scene manifest, draw a box around a character and choose the role. The app remembers the look of that region (Vision image feature print + colour signature), so it does not depend on human-face detection.
+- **Find the remembered cast in later episodes.** "Find remembered cast in every shot" suggests roles on a new source video. Suggestions are never applied silently: confirm or reject each one, or confirm all. Confirming teaches the memory another look.
+- **Cast carried into episodes.** "Create episode from this manifest" puts the confirmed characters on each shot, and JARVIS reconstruction prompts name the characters and their actors.
+- **Voices follow the series cast.** Dialogue is voiced with the actor assigned in the series cast list, in every episode.
+- **Book to Screenplay.** Import a PDF, EPUB or text file. Choose a season (episode count and minutes per episode) or a feature film (length). JARVIS reads the whole book part by part, plans every episode, creates the production with its characters, and writes the screenplay section by section in the CHRONOS queue, saving after every step.
+- Export a production's full screenplay as a text file.
+
+## Fixed
+- Dialogue rendering used the character's default actor even when the production's cast list said otherwise.
+- "Create episode from this manifest" always numbered into season 1.
+
+## Known limitations
+- Cast memory matching is approximate and has not been tuned on a physical iPhone; use the strictness slider.
+- Scanned PDFs (pictures of pages) and DRM-protected EPUBs cannot be read.
+- Book adaptation needs JARVIS (iOS 26 with Apple Intelligence) and can take hours for a full season.
+- A screenplay is not a video: an episode appears on ZMF TUBE once footage is filmed or imported and the episode is exported.
+- YouTube links stay reference-only; ZMF TUBE does not download from YouTube.
+
 # ZMF TUBE v0.1.0 — The Mobile Live-Action Revolution
 
 ## New
