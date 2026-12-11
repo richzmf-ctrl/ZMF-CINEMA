@@ -393,7 +393,7 @@ enum POVHUD {
         }
 
         // Hearts (left, above the hotbar). Lifesteal can raise the maximum to 20 hearts: two rows.
-        let px = slot * 0.44 / 9
+        let px = slot * 0.40 / 9
         let step = px * 9 + px
         let hearts = Swift.max(1, Int((s.maxHP / 2).rounded(.up)))
         let rowY = barY - px * 9 - slot * 0.12
