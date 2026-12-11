@@ -94,6 +94,14 @@ jobs:
             ZMF-TUBE/dist/ZMFTube.ipa
             ZMF-TUBE/dist/ZMFTube.ipa.sha256
 
+      - name: Upload rendered POV frames from the simulator test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pov-frames
+          path: /tmp/zmf-pov
+          if-no-files-found: ignore
+
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4

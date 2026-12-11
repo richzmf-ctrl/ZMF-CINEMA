@@ -1,4 +1,6 @@
 import XCTest
+import SceneKit
+import Metal
 @testable import ZMFTube
 
 @MainActor
@@ -220,7 +222,32 @@ final class ZMFTubeTests: XCTestCase {
 
         let world = POVWorld()
         world.apply(pose)
-        world.setBlocks(blocks, for: "Alpha")
+        world.setBlocks(b.blocks("Alpha", radius: POVWorld.viewRadius), for: "Alpha")
+        // Save real rendered frames (several directions) so the look can be inspected from the CI artifacts.
+        if let device = MTLCreateSystemDefaultDevice() {
+            let r = SCNRenderer(device: device, options: nil)
+            r.scene = world.scene
+            let cam = world.camera(for: "Alpha")
+            r.pointOfView = cam
+            let out = URL(fileURLWithPath: "/tmp/zmf-pov")
+            try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            for (i, yaw) in [0.0, 90.0, 180.0, 270.0].enumerated() {
+                var p = pose
+                p.yaw = yaw; p.pitch = 8
+                world.apply(p)
+                SCNTransaction.flush()
+                Thread.sleep(forTimeInterval: 0.3)
+                let size = CGSize(width: 1280, height: 720)
+                let shot = r.snapshot(atTime: CACurrentMediaTime(), with: size, antialiasingMode: .none)
+                let framed = UIGraphicsImageRenderer(size: size).image { ctx in
+                    shot.draw(in: CGRect(origin: .zero, size: size))
+                    POVHUD.draw(ctx.cgContext, size: size, state: POVHUDState(name: "Alpha", hp: 17, maxHP: 20, food: 18,
+                                hotbar: ["oak_log*4", "wooden_sword*1", "stick*2", "oak_planks*6", "dirt*12"], held: "wooden_sword"))
+                }
+                try? framed.pngData()?.write(to: out.appendingPathComponent("frame\(i).png"))
+            }
+            print("ZMF-POV: frames saved to /tmp/zmf-pov")
+        }
         let url = dir.appendingPathComponent("take.mp4")
         guard let take = POVTake(name: "Alpha", world: world, url: url) else {
             print("ZMF-POV: no Metal device or writer in this simulator; video step not run")
