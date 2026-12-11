@@ -192,6 +192,7 @@ struct SMPCreator: Identifiable, Codable, Hashable {
     var rivals: [String] = []
     var lastThought: String = ""
     var lastBrain: String = ""
+    var voice: VoiceDNA?          // optional so earlier saved creators still load
 
     mutating func remember(_ line: String) {
         memory.append(line)
@@ -257,6 +258,20 @@ struct SMPTake: Identifiable, Codable, Hashable {
     var seconds: Double
     var frames: Int
     var fps: Double
+}
+
+/// One saved SMP world (a season). Each has its own world folder, hearts, creators' memories and recordings.
+struct SMPInfo: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var name: String
+    var folder: String
+    var created = Date()
+    var ended = false
+}
+
+struct SMPIndex: Codable {
+    var list: [SMPInfo]
+    var currentID: UUID?
 }
 
 struct SMPState: Codable {
@@ -366,7 +381,7 @@ final class POVFeed {
             if let data = json.data(using: .utf8), !json.isEmpty, let p = try? decoder.decode(POVPose.self, from: data) {
                 world.apply(p)
                 lock.lock(); latest[name] = p; lock.unlock()
-                if !haveBlocks.contains(name) || (tick + i * 3) % 15 == 0 {
+                if !haveBlocks.contains(name) || (tick + i * 3) % 20 == 0 {
                     world.setBlocks(bridge.blocks(name, radius: POVWorld.viewRadius), for: name)
                     haveBlocks.insert(name)
                 }
@@ -382,8 +397,21 @@ final class POVFeed {
 @MainActor
 final class SMPStore: ObservableObject {
     static let shared = SMPStore()
-    static var worldDir: URL { AppPaths.root.appendingPathComponent("SMP/season1", isDirectory: true) }
-    private static var stateURL: URL { AppPaths.data.appendingPathComponent("smp.json") }
+    private static var indexURL: URL { AppPaths.data.appendingPathComponent("smps.json") }
+    private static func stateURL(_ folder: String) -> URL {
+        // The first season keeps its original file name so v0.2.0 build 13 data still loads.
+        AppPaths.data.appendingPathComponent(folder == "season1" ? "smp.json" : "smp-\(folder).json")
+    }
+    private static func worldDir(_ folder: String) -> URL { AppPaths.root.appendingPathComponent("SMP/\(folder)", isDirectory: true) }
+    private static func loadState(_ folder: String) -> SMPState {
+        if let data = try? Data(contentsOf: stateURL(folder)), let st = try? JSONDecoder().decode(SMPState.self, from: data) { return st }
+        return SMPState()
+    }
+
+    @Published var smps: [SMPInfo]
+    @Published var currentID: UUID
+    var current: SMPInfo { smps.first { $0.id == currentID } ?? smps[0] }
+    var worldDir: URL { SMPStore.worldDir(current.folder) }
 
     @Published var state: SMPState { didSet { dirty = true } }
     @Published var rows: [SMPRow] = []
@@ -397,6 +425,9 @@ final class SMPStore: ObservableObject {
     @Published var takeFPS: [String: Double] = [:]
     @Published var autoDirector = false
     @Published var brainStatus = ""
+    /// True while the admin live stream is on screen; chat is then spoken aloud in each creator's voice.
+    @Published var liveOnScreen = false { didSet { if !liveOnScreen { VoiceEngine.shared.stopSpeaking() } } }
+    @Published var speakChat = true
 
     let world = POVWorld()
     let bridge = EngineBridge()
@@ -410,18 +441,110 @@ final class SMPStore: ObservableObject {
     private var recentChat: [String] = []
 
     private init() {
-        if let data = try? Data(contentsOf: SMPStore.stateURL), let s = try? JSONDecoder().decode(SMPState.self, from: data) {
-            state = s
-        } else {
-            state = SMPState()
-        }
+        var index = SMPIndex(list: [], currentID: nil)
+        if let data = try? Data(contentsOf: SMPStore.indexURL), let i = try? JSONDecoder().decode(SMPIndex.self, from: data) { index = i }
+        if index.list.isEmpty { index.list = [SMPInfo(name: "Lifesteal SMP — Season 1", folder: "season1")] }
+        let cur = index.list.first { $0.id == index.currentID } ?? index.list[0]
+        smps = index.list
+        currentID = cur.id
+        state = SMPStore.loadState(cur.folder)
     }
 
     func saveNow() {
         dirty = false
         if let data = try? JSONEncoder().encode(state) {
-            try? data.write(to: SMPStore.stateURL, options: [.atomic])
+            try? data.write(to: SMPStore.stateURL(current.folder), options: [.atomic])
         }
+        if let data = try? JSONEncoder().encode(SMPIndex(list: smps, currentID: currentID)) {
+            try? data.write(to: SMPStore.indexURL, options: [.atomic])
+        }
+    }
+
+    // MARK: Several SMPs
+
+    /// Opens another SMP. Only possible while no server is running.
+    @discardableResult
+    func select(_ id: UUID) -> Bool {
+        if id == currentID { return true }
+        guard !running, !starting, let info = smps.first(where: { $0.id == id }) else {
+            notice = "Stop \(current.name) before opening another SMP. One world runs at a time."
+            return false
+        }
+        saveNow()
+        currentID = info.id
+        state = SMPStore.loadState(info.folder)
+        rows = []
+        livePose = nil
+        liveName = nil
+        brainStatus = ""
+        recentChat = []
+        world.reset()
+        saveNow()
+        return true
+    }
+
+    /// Creates a new SMP with a fresh world. Creators keep their personalities but start with no memories.
+    func createSMP(name: String, copyCreators: Bool) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var fresh = SMPState()
+        if copyCreators {
+            fresh.creators = state.creators.map { c in
+                var n = SMPCreator(name: c.name, personality: c.personality, aggression: c.aggression, loyalty: c.loyalty,
+                                   bravery: c.bravery, talkative: c.talkative)
+                n.active = c.active
+                n.voice = c.voice
+                return n
+            }
+        }
+        fresh.useLanguageModel = state.useLanguageModel
+        let info = SMPInfo(name: trimmed, folder: UUID().uuidString.lowercased())
+        if let data = try? JSONEncoder().encode(fresh) { try? data.write(to: SMPStore.stateURL(info.folder), options: [.atomic]) }
+        smps.append(info)
+        saveNow()
+    }
+
+    func renameSMP(_ id: UUID, to name: String) {
+        guard let i = smps.firstIndex(where: { $0.id == id }), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        smps[i].name = name.trimmingCharacters(in: .whitespaces)
+        saveNow()
+    }
+
+    func setEnded(_ id: UUID, _ ended: Bool) {
+        guard let i = smps.firstIndex(where: { $0.id == id }) else { return }
+        smps[i].ended = ended
+        saveNow()
+    }
+
+    /// Deletes an SMP: its world, hearts, memories and event history. Recordings already published stay on
+    /// ZMF TUBE; unpublished recordings are deleted only when asked.
+    func deleteSMP(_ id: UUID, deleteUnpublishedRecordings: Bool) {
+        guard let info = smps.first(where: { $0.id == id }) else { return }
+        if id == currentID && (running || starting) {
+            notice = "Stop the server before deleting this SMP."
+            return
+        }
+        let doomed = id == currentID ? state : SMPStore.loadState(info.folder)
+        if deleteUnpublishedRecordings {
+            for t in doomed.takes {
+                guard let v = AppStore.shared.video(t.videoID), v.visibility != .published else { continue }
+                if let f = AppPaths.media(v.fileName) { try? FileManager.default.removeItem(at: f) }
+                AppStore.shared.db.videos.removeAll { $0.id == v.id }
+            }
+        }
+        try? FileManager.default.removeItem(at: SMPStore.worldDir(info.folder))
+        try? FileManager.default.removeItem(at: SMPStore.stateURL(info.folder))
+        smps.removeAll { $0.id == id }
+        if smps.isEmpty { smps = [SMPInfo(name: "Lifesteal SMP — Season 1", folder: UUID().uuidString.lowercased())] }
+        if id == currentID {
+            currentID = smps[0].id
+            state = SMPStore.loadState(smps[0].folder)
+            rows = []
+            liveName = nil
+            livePose = nil
+            world.reset()
+        }
+        saveNow()
     }
 
     @discardableResult
@@ -443,7 +566,7 @@ final class SMPStore: ObservableObject {
         guard EngineBridge.isLinked, !running, !starting else { return }
         starting = true
         lastError = nil
-        let dir = SMPStore.worldDir
+        let dir = worldDir
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let listen = state.allowLAN ? "0.0.0.0:19132" : ""
         let path = dir.path
@@ -502,7 +625,7 @@ final class SMPStore: ObservableObject {
 
     func resetSeason() {
         guard !running else { return }
-        try? FileManager.default.removeItem(at: SMPStore.worldDir)
+        try? FileManager.default.removeItem(at: worldDir)
         rows = []
         state.events = []
         for i in state.creators.indices {
@@ -641,15 +764,15 @@ final class SMPStore: ObservableObject {
         let thumb = await MediaImporter.makeThumbnail(for: r.url, at: Swift.min(1, info.duration / 2))
         let stamp = DateFormatter.localizedString(from: r.url.creationDate ?? Date(), dateStyle: .medium, timeStyle: .short)
         let fps = r.seconds > 0 ? Double(r.frames) / r.seconds : 0
-        var v = VideoItem(title: "\(name) — Lifesteal SMP S1 POV · \(stamp)")
-        v.details = "First-person view of \(name), an AI player on the ZMF Lifesteal SMP. Drawn by the ZMF Virtual POV Engine from real server gameplay with flat-coloured blocks (not Minecraft's own graphics)."
+        var v = VideoItem(title: "\(name) — \(current.name) POV · \(stamp)")
+        v.details = "First-person view of \(name), an AI player on \(current.name). Drawn by the ZMF Virtual POV Engine from real server gameplay (not captured from the Minecraft app)."
         v.fileName = r.url.lastPathComponent
         v.thumbnailFileName = thumb
         v.duration = info.duration
         v.width = info.width
         v.height = info.height
         v.origin = .gameplayRender
-        v.provenance = Provenance(source: "ZMF Engine — Lifesteal SMP Season 1", rights: .ownedOriginal,
+        v.provenance = Provenance(source: "ZMF Engine — \(current.name)", rights: .ownedOriginal,
                                   notes: "\(r.frames) frames, measured \(String(format: "%.1f", fps)) fps")
         v.channelID = AppStore.shared.ownerChannel?.id
         v.visibility = .privateVideo
@@ -710,11 +833,7 @@ final class SMPStore: ObservableObject {
             if state.events.count > 250 { state.events.removeFirst(state.events.count - 250) }
         }
         for name in recording {
-            let hearts = row(name)?.hearts ?? 0
-            let p = feed.pose(name)
-            let held = (p?.held ?? "").replacingOccurrences(of: "_", with: " ")
-            let hp = p.map { "HP \(Int($0.hp))/\(Int($0.max))" } ?? "respawning"
-            filmer.setHUD("\(name)   \(hearts) hearts   \(hp)   \(held)", for: name)
+            filmer.setHUD(hudState(for: name, pose: feed.pose(name)), for: name)
         }
         if !recording.isEmpty {
             let f = filmer
@@ -724,6 +843,12 @@ final class SMPStore: ObservableObject {
             takeFPS = stats
         }
         if let l = liveName, !(row(l)?.online ?? false), let next = onlineNames.first { liveName = next }
+    }
+
+    func hudState(for name: String, pose p: POVPose?) -> POVHUDState {
+        let hearts = Double(row(name)?.hearts ?? 10)
+        return POVHUDState(name: name, hp: p?.hp ?? 0, maxHP: p?.max ?? hearts * 2, food: p?.food ?? 20,
+                           hotbar: p?.hotbar ?? [], held: p?.held ?? "")
     }
 
     private func mind(_ name: String, _ change: (inout SMPCreator) -> Void) {
@@ -768,6 +893,10 @@ final class SMPStore: ObservableObject {
         case "craft":
             mind(e.player) { $0.remember("I crafted a \(e.text ?? "tool").") }
         case "chat":
+            if liveOnScreen, speakChat, let i = state.creators.firstIndex(where: { $0.name == e.player }), let line = e.text {
+                if state.creators[i].voice == nil { state.creators[i].voice = VoiceCasting.voice(index: i + 3) }
+                if let v = state.creators[i].voice { VoiceEngine.shared.speakQueued(line, voice: v) }
+            }
             recentChat.append("\(e.player): \(e.text ?? "")")
             if recentChat.count > 6 { recentChat.removeFirst(recentChat.count - 6) }
         default: break

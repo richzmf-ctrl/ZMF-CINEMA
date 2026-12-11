@@ -14,10 +14,25 @@
   private videos; publish one directly or cut several together in the Video editor first.
 - Optional: let a real Minecraft Bedrock client on your Wi-Fi join the world.
 
+- **Minecraft-style look** (build 14+): textured blocks, tall grass, flowers, ponds, beaches and stone mountains,
+  three times the view distance, sky gradient with distance haze, and a HUD with hearts, hunger, hotbar,
+  crosshair and hand — on the live stream and burned into recordings. Built-in textures are ZMF originals;
+  import your own Bedrock resource pack (.mcpack/.zip) under SMP worlds to use the game's block textures.
+- **Several SMPs**: create as many worlds as you like, rename them, mark them ended, delete them. One runs at a time.
+- **Voices**: one tap gives every actor and SMP creator their own Apple system voice; SMP chat is spoken aloud
+  on the live stream.
+- **Isolated House**: an original reality-competition show simulator (Head of House, nominations, Safety Pass,
+  eviction votes, jury finale) with Confession Room lines written by the on-device model and voiced. Each week
+  can be turned into a Productions episode (script + shot list). Every houseguest wears a lapel mic and mic pack
+  in their wardrobe and in every Confession Room scene.
+
 ## Known limitations
 - **Never run on a physical iPhone.** The engine is tested on a build computer only. The 10-player and
   6-recording targets are goals, not verified capacity. Recording frame rate is measured and shown.
-- The picture is drawn with flat-coloured blocks and box-shaped players. The app ships no Minecraft textures.
+- The picture is drawn by ZMF TUBE, not Minecraft, so it is close to but not identical to the game: no clouds,
+  no animated water, box-shaped players, simple lighting. The app ships no Mojang artwork.
+- **Neural video generation is still not available.** No video model has a working iPhone runtime in this app;
+  Isolated House and other productions produce scripts, shot lists and voice, not generated footage.
 - Bedrock Edition format (via Dragonfly), not Java Edition. No mobs, redstone, Nether or End.
 - iOS suspends apps in the background: the season is saved and stopped when you leave, and resumes on return.
 - No AI voices or commentary, no automatic multi-POV editing, no per-creator upload schedules yet.

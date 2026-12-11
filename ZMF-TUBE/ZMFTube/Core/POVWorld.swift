@@ -26,10 +26,12 @@ struct POVPose: Codable {
     var held: String
     var dead: Bool
     var others: [POVOther]
+    var food: Int?
+    var hotbar: [String]?
 }
 
 final class POVWorld {
-    static let viewRadius = 16
+    static let viewRadius = 48
     static let eyeHeight = 1.62
 
     let scene = SCNScene()
@@ -39,51 +41,66 @@ final class POVWorld {
     private var avatars: [String: SCNNode] = [:]
     private var avatarSeen: [String: CFTimeInterval] = [:]
     private var avatarBit: [String: Int] = [:]
-    private let materials: [SCNMaterial]
-
-    // Colour per block class sent by the engine (index = class).
-    private static let palette: [(CGFloat, CGFloat, CGFloat)] = [
-        (0.6, 0.6, 0.6),      // 0 unused
-        (0.36, 0.66, 0.26),   // 1 grass
-        (0.52, 0.37, 0.26),   // 2 dirt
-        (0.50, 0.50, 0.52),   // 3 stone
-        (0.40, 0.28, 0.16),   // 4 log
-        (0.20, 0.48, 0.18),   // 5 leaves
-        (0.72, 0.58, 0.36),   // 6 planks
-        (0.42, 0.42, 0.44),   // 7 cobblestone
-        (0.22, 0.22, 0.24),   // 8 coal ore
-        (0.78, 0.62, 0.52),   // 9 iron ore
-        (0.36, 0.86, 0.88),   // 10 diamond ore
-        (0.14, 0.14, 0.15),   // 11 bedrock
-        (0.62, 0.52, 0.66)    // 12 other
-    ]
+    private let materials: [SCNMaterial]      // indexed by BlockTex.rawValue
 
     init() {
-        let sky = UIColor(red: 0.53, green: 0.74, blue: 0.96, alpha: 1)
+        // Sky: deep blue overhead fading to a pale horizon, with distance haze in the horizon colour.
+        let horizon = UIColor(red: 0.72, green: 0.83, blue: 0.98, alpha: 1)
+        let size = CGSize(width: 4, height: 256)
+        let sky = UIGraphicsImageRenderer(size: size).image { ctx in
+            let colors = [UIColor(red: 0.42, green: 0.62, blue: 0.98, alpha: 1).cgColor,
+                          UIColor(red: 0.50, green: 0.68, blue: 0.99, alpha: 1).cgColor, horizon.cgColor] as CFArray
+            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.35, 0.62]) {
+                ctx.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: size.height), options: [.drawsAfterEndLocation])
+            }
+        }
         scene.background.contents = sky
-        scene.fogColor = sky
-        scene.fogStartDistance = CGFloat(POVWorld.viewRadius) * 0.6
-        scene.fogEndDistance = CGFloat(POVWorld.viewRadius)
+        scene.fogColor = horizon
+        scene.fogStartDistance = CGFloat(POVWorld.viewRadius) * 0.55
+        scene.fogEndDistance = CGFloat(POVWorld.viewRadius) * 0.98
+        scene.fogDensityExponent = 1.5
 
         let ambient = SCNNode()
         ambient.light = SCNLight()
         ambient.light?.type = .ambient
-        ambient.light?.intensity = 550
+        ambient.light?.intensity = 620
         scene.rootNode.addChildNode(ambient)
+        // Angled so tops are brightest and the four sides get three different shades, like block lighting.
         let sun = SCNNode()
         sun.light = SCNLight()
         sun.light?.type = .directional
-        sun.light?.intensity = 750
-        sun.eulerAngles = SCNVector3(-1.0, 0.6, 0)
+        sun.light?.intensity = 520
+        sun.eulerAngles = SCNVector3(-1.05, 0.5, 0)
         scene.rootNode.addChildNode(sun)
 
-        materials = POVWorld.palette.map { c in
+        materials = BlockTex.allCases.map { t in
             let m = SCNMaterial()
             m.lightingModel = .lambert
-            m.diffuse.contents = UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+            m.diffuse.magnificationFilter = .nearest
+            m.diffuse.minificationFilter = .linear
+            m.diffuse.mipFilter = .linear
+            m.diffuse.wrapS = .repeat
+            m.diffuse.wrapT = .repeat
             m.isDoubleSided = true
+            if t.isCutout {
+                m.shaderModifiers = [.fragment: "if (_output.color.a < 0.5) { discard_fragment(); }"]
+            }
+            if t == .water {
+                m.blendMode = .alpha
+                m.writesToDepthBuffer = false
+                m.transparency = 0.85
+            }
             return m
         }
+        reloadTextures()
+    }
+
+    /// Loads the user's resource-pack textures where present, the built-in ones otherwise.
+    func reloadTextures() {
+        POVHUD.clearCache()
+        SCNTransaction.begin()
+        for t in BlockTex.allCases { materials[t.rawValue].diffuse.contents = POVTextures.image(t) }
+        SCNTransaction.commit()
     }
 
     // MARK: Cameras
@@ -96,7 +113,7 @@ final class POVWorld {
         let cam = SCNCamera()
         cam.fieldOfView = 70
         cam.zNear = 0.05
-        cam.zFar = 120
+        cam.zFar = 220
         cam.categoryBitMask = ~bit(for: name)   // a player does not see their own body
         node.camera = cam
         node.position = SCNVector3(0, 80, 0)
@@ -214,11 +231,35 @@ final class POVWorld {
 
     // MARK: Blocks
 
+    private static func transparent(_ c: UInt8) -> Bool { c == 5 || c == 14 || c == 15 || c == 16 }
+
+    /// Texture for one face of a block class. dy is +1 for the top face, -1 for the bottom, 0 for sides.
+    private static func texture(_ c: UInt8, dy: Int32) -> BlockTex {
+        switch c {
+        case 1: return dy > 0 ? .grassTop : (dy < 0 ? .dirt : .grassSide)
+        case 2: return .dirt
+        case 3: return .stone
+        case 4: return dy != 0 ? .logTop : .logSide
+        case 5: return .leaves
+        case 6: return .planks
+        case 7: return .cobble
+        case 8: return .coalOre
+        case 9: return .ironOre
+        case 10: return .diamondOre
+        case 11: return .bedrock
+        case 13: return .sand
+        case 14: return .water
+        case 17: return .gravel
+        case 18: return dy > 0 ? .craftTop : .planks
+        default: return .other
+        }
+    }
+
     /// Rebuilds the terrain mesh around one watched player from the engine's "x,y,z,class;" list.
     func setBlocks(_ text: String, for name: String) {
         guard !text.isEmpty else { return }
         var xs: [Int32] = [], ys: [Int32] = [], zs: [Int32] = [], cls: [UInt8] = []
-        xs.reserveCapacity(4096); ys.reserveCapacity(4096); zs.reserveCapacity(4096); cls.reserveCapacity(4096)
+        xs.reserveCapacity(20000); ys.reserveCapacity(20000); zs.reserveCapacity(20000); cls.reserveCapacity(20000)
         var cur = 0, neg = false, field = 0
         var v: [Int] = [0, 0, 0, 0]
         for b in text.utf8 {
@@ -232,7 +273,7 @@ final class POVWorld {
                 if field == 3 {
                     v[3] = cur
                     xs.append(Int32(v[0])); ys.append(Int32(v[1])); zs.append(Int32(v[2]))
-                    cls.append(UInt8(Swift.max(1, Swift.min(12, v[3]))))
+                    cls.append(UInt8(Swift.max(1, Swift.min(18, v[3]))))
                 }
                 field = 0; cur = 0; neg = false
             default: break
@@ -243,10 +284,10 @@ final class POVWorld {
         func key(_ x: Int32, _ y: Int32, _ z: Int32) -> Int64 {
             (Int64(x) & 0xFFFFF) << 40 | (Int64(y) & 0xFFFFF) << 20 | (Int64(z) & 0xFFFFF)
         }
-        var solid = Set<Int64>(minimumCapacity: xs.count)
-        for i in 0..<xs.count { solid.insert(key(xs[i], ys[i], zs[i])) }
+        var kind = [Int64: UInt8](minimumCapacity: xs.count)
+        for i in 0..<xs.count { kind[key(xs[i], ys[i], zs[i])] = cls[i] }
 
-        // (neighbour offset, normal, four corners)
+        // (neighbour offset = normal, four corners)
         let faces: [(Int32, Int32, Int32, [(Float, Float, Float)])] = [
             (0, 1, 0, [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)]),
             (0, -1, 0, [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)]),
@@ -255,27 +296,63 @@ final class POVWorld {
             (0, 0, 1, [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]),
             (0, 0, -1, [(0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)])
         ]
-        var verts: [SCNVector3] = [], norms: [SCNVector3] = []
-        var indices = [[UInt32]](repeating: [], count: 13)
-        verts.reserveCapacity(xs.count * 12); norms.reserveCapacity(xs.count * 12)
+        var verts: [SCNVector3] = [], norms: [SCNVector3] = [], uvs: [CGPoint] = []
+        var indices = [[UInt32]](repeating: [], count: BlockTex.allCases.count)
+        verts.reserveCapacity(xs.count * 10); norms.reserveCapacity(xs.count * 10); uvs.reserveCapacity(xs.count * 10)
+
+        func quad(_ corners: [(Float, Float, Float)], _ uv: [(CGFloat, CGFloat)], normal: (Float, Float, Float), tex: BlockTex,
+                  at x: Int32, _ y: Int32, _ z: Int32) {
+            let base = UInt32(verts.count)
+            for k in 0..<4 {
+                verts.append(SCNVector3(Float(x) + corners[k].0, Float(y) + corners[k].1, Float(z) + corners[k].2))
+                norms.append(SCNVector3(normal.0, normal.1, normal.2))
+                uvs.append(CGPoint(x: uv[k].0, y: uv[k].1))
+            }
+            indices[tex.rawValue].append(contentsOf: [base, base + 1, base + 2, base, base + 2, base + 3])
+        }
+
         for i in 0..<xs.count {
-            let x = xs[i], y = ys[i], z = zs[i]
-            for f in faces where !solid.contains(key(x + f.0, y + f.1, z + f.2)) {
-                let base = UInt32(verts.count)
-                for c in f.3 {
-                    verts.append(SCNVector3(Float(x) + c.0, Float(y) + c.1, Float(z) + c.2))
-                    norms.append(SCNVector3(Float(f.0), Float(f.1), Float(f.2)))
+            let x = xs[i], y = ys[i], z = zs[i], c = cls[i]
+            if c == 15 || c == 16 {
+                // Plants: two crossed quads, lit from above.
+                let tex: BlockTex = c == 15 ? .shortGrass : .dandelion
+                let uv: [(CGFloat, CGFloat)] = [(0, 1), (1, 1), (1, 0), (0, 0)]
+                quad([(0.1, 0, 0.1), (0.9, 0, 0.9), (0.9, 1, 0.9), (0.1, 1, 0.1)], uv, normal: (0, 1, 0), tex: tex, at: x, y, z)
+                quad([(0.9, 0, 0.1), (0.1, 0, 0.9), (0.1, 1, 0.9), (0.9, 1, 0.1)], uv, normal: (0, 1, 0), tex: tex, at: x, y, z)
+                continue
+            }
+            if c == 14 {
+                // Water: only the surface, slightly below the block top.
+                if kind[key(x, y + 1, z)] != 14 {
+                    quad([(0, 0.88, 0), (0, 0.88, 1), (1, 0.88, 1), (1, 0.88, 0)], [(0, 0), (0, 1), (1, 1), (1, 0)],
+                         normal: (0, 1, 0), tex: .water, at: x, y, z)
                 }
-                indices[Int(cls[i])].append(contentsOf: [base, base + 1, base + 2, base, base + 2, base + 3])
+                continue
+            }
+            for f in faces {
+                if let n = kind[key(x + f.0, y + f.1, z + f.2)] {
+                    // Hidden by a solid neighbour; leaves also hide the faces between two leaf blocks.
+                    if !POVWorld.transparent(n) || (c == 5 && n == 5) { continue }
+                }
+                var uv: [(CGFloat, CGFloat)] = []
+                for corner in f.3 {
+                    if f.1 != 0 { uv.append((CGFloat(corner.0), CGFloat(corner.2))) }
+                    else if f.0 != 0 { uv.append((CGFloat(corner.2), CGFloat(1 - corner.1))) }
+                    else { uv.append((CGFloat(corner.0), CGFloat(1 - corner.1))) }
+                }
+                quad(f.3, uv, normal: (Float(f.0), Float(f.1), Float(f.2)), tex: POVWorld.texture(c, dy: f.1), at: x, y, z)
             }
         }
         guard !verts.isEmpty else { return }
         var elements: [SCNGeometryElement] = [], mats: [SCNMaterial] = []
-        for c in 1...12 where !indices[c].isEmpty {
-            elements.append(SCNGeometryElement(indices: indices[c], primitiveType: .triangles))
-            mats.append(materials[c])
+        // Water last so it blends over the terrain already drawn.
+        let order = BlockTex.allCases.filter { $0 != .water } + [.water]
+        for t in order where !indices[t.rawValue].isEmpty {
+            elements.append(SCNGeometryElement(indices: indices[t.rawValue], primitiveType: .triangles))
+            mats.append(materials[t.rawValue])
         }
-        let geo = SCNGeometry(sources: [SCNGeometrySource(vertices: verts), SCNGeometrySource(normals: norms)], elements: elements)
+        let geo = SCNGeometry(sources: [SCNGeometrySource(vertices: verts), SCNGeometrySource(normals: norms),
+                                        SCNGeometrySource(textureCoordinates: uvs)], elements: elements)
         geo.materials = mats
 
         lock.lock()
@@ -353,7 +430,7 @@ final class POVTake {
     var seconds: Double { Swift.max(0, lastSeconds) }
 
     /// Draws one frame from the player's camera, burns in the HUD line and appends it at the real elapsed time.
-    func capture(hud: String) {
+    func capture(hud: POVHUDState) {
         guard failed == nil, input.isReadyForMoreMediaData, let pool = adaptor.pixelBufferPool else { return }
         let now = CACurrentMediaTime()
         let elapsed = now - t0
@@ -372,9 +449,7 @@ final class POVTake {
             ctx.translateBy(x: 0, y: CGFloat(h))
             ctx.scaleBy(x: 1, y: -1)
             UIGraphicsPushContext(ctx)
-            let shadow = NSShadow(); shadow.shadowColor = UIColor.black; shadow.shadowBlurRadius = 3
-            (hud as NSString).draw(at: CGPoint(x: 14, y: 12), withAttributes: [
-                .font: UIFont.boldSystemFont(ofSize: 20), .foregroundColor: UIColor.white, .shadow: shadow])
+            POVHUD.draw(ctx, size: CGSize(width: w, height: h), state: hud)
             UIGraphicsPopContext()
         }
         CVPixelBufferUnlockBaseAddress(buffer, [])
@@ -417,12 +492,12 @@ final class POVFilmer {
     private var timer: DispatchSourceTimer?
     private var takes: [String: POVTake] = [:]     // only touched on `queue`
     private let lock = NSLock()
-    private var huds: [String: String] = [:]
+    private var huds: [String: POVHUDState] = [:]
     private var tick = 0
 
     init(world: POVWorld) { self.world = world }
 
-    func setHUD(_ text: String, for name: String) { lock.lock(); huds[name] = text; lock.unlock() }
+    func setHUD(_ state: POVHUDState, for name: String) { lock.lock(); huds[name] = state; lock.unlock() }
 
     func start(name: String, url: URL, _ done: @escaping (Bool) -> Void) {
         queue.async {
@@ -449,7 +524,7 @@ final class POVFilmer {
         default: break
         }
         lock.lock(); let h = huds; lock.unlock()
-        for (name, take) in takes { take.capture(hud: h[name] ?? name) }
+        for (name, take) in takes { take.capture(hud: h[name] ?? POVHUDState(name: name)) }
     }
 
     func stop(name: String, _ done: @escaping (POVTakeResult?) -> Void) {

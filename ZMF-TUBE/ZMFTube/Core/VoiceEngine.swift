@@ -67,6 +67,14 @@ final class VoiceEngine: NSObject, ObservableObject {
         previewSynth.speak(utterance(text, voice: voice))
     }
 
+    /// Speaks a line after whatever is already being spoken (used for live SMP chat).
+    func speakQueued(_ text: String, voice: VoiceDNA) {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        previewSynth.speak(utterance(text, voice: voice))
+    }
+
+    func stopSpeaking() { previewSynth.stopSpeaking(at: .immediate) }
+
     func play(_ url: URL) {
         try? AVAudioSession.sharedInstance().setCategory(.playback)
         player = try? AVAudioPlayer(contentsOf: url)

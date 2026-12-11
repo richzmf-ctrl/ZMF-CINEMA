@@ -1,6 +1,7 @@
 import SwiftUI
 import SceneKit
 import AVKit
+import UniformTypeIdentifiers
 
 // MARK: - Control room
 
@@ -24,7 +25,7 @@ struct SMPControlRoomView: View {
             takesSection
             notesSection
         }
-        .navigationTitle("Lifesteal SMP — Season 1")
+        .navigationTitle(smp.current.name)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { c in NavigationStack { SMPCreatorEditor(creator: c, isNew: false) } }
         .sheet(isPresented: $adding) {
@@ -33,8 +34,8 @@ struct SMPControlRoomView: View {
         .alert("Lifesteal SMP", isPresented: Binding(get: { smp.notice != nil }, set: { if !$0 { smp.notice = nil } })) {
             Button("OK") { smp.notice = nil }
         } message: { Text(smp.notice ?? "") }
-        .confirmationDialog("Delete the Season 1 world, all hearts and all memories?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Reset season", role: .destructive) { smp.resetSeason() }
+        .confirmationDialog("Wipe this SMP's world, hearts and memories and start it again?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Wipe and restart", role: .destructive) { smp.resetSeason() }
         }
         .confirmationDialog("Who gives up a heart to revive \(reviveTarget?.name ?? "")?", isPresented: Binding(get: { reviveTarget != nil }, set: { if !$0 { reviveTarget = nil } }), titleVisibility: .visible) {
             ForEach(smp.rows.filter { !$0.eliminated && $0.hearts > 1 }) { r in
@@ -196,9 +197,9 @@ struct SMPControlRoomView: View {
             StatusBadge(status: .implementedNotDeviceTested)
             Text("The server, Lifesteal rules and AI play are tested automatically on a build computer with 10 AI players. None of it has been run on a physical iPhone yet, so the 10-player and 6-recording targets are unverified on your device. Measured frame rates are shown while recording.")
                 .font(.caption).foregroundStyle(ZMF.muted)
-            Text("This is Minecraft Bedrock Edition's world format and network protocol (via the open-source Dragonfly server), not Java Edition. There are no mobs, no redstone and no Nether in this engine. The picture uses flat-coloured blocks because the app ships no Minecraft textures.")
+            Text("This is Minecraft Bedrock Edition's world format and network protocol (via the open-source Dragonfly server), not Java Edition. There are no mobs, no redstone and no Nether in this engine. The picture is drawn by this app, not by Minecraft: built-in textures are ZMF originals unless you import your own resource pack.")
                 .font(.caption).foregroundStyle(ZMF.muted)
-            Button("Reset Season 1…", role: .destructive) { confirmReset = true }.disabled(smp.running)
+            Button("Wipe this world and start again…", role: .destructive) { confirmReset = true }.disabled(smp.running)
         }
     }
 }
@@ -350,6 +351,7 @@ struct SMPLiveStreamView: View {
             List {
                 Section {
                     Toggle("Auto-switch to whoever just got a kill", isOn: $smp.autoDirector)
+                    Toggle("Speak chat aloud in each creator's voice", isOn: $smp.speakChat)
                     if !name.isEmpty, smp.running {
                         Button {
                             Task { await smp.toggleRecording(name) }
@@ -376,25 +378,38 @@ struct SMPLiveStreamView: View {
             }
         }
         .background(ZMF.black)
+        .onAppear { smp.liveOnScreen = true }
+        .onDisappear { smp.liveOnScreen = false }
         .navigationTitle("Admin live stream")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private var hud: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Text("● LIVE").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 3).background(.red, in: Capsule())
-                Text("ADMIN ONLY").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 3).background(.black.opacity(0.6), in: Capsule())
-            }
+        ZStack(alignment: .topLeading) {
             if let p = smp.livePose {
-                Text("\(name) · \(smp.row(name)?.hearts ?? 0) ♥").font(.caption.bold())
-                ProgressView(value: Swift.min(1, Swift.max(0, p.max > 0 ? p.hp / p.max : 0))).tint(.red).frame(width: 110)
-                if !p.held.isEmpty { Text(p.held.replacingOccurrences(of: "_", with: " ")).font(.caption2) }
+                let state = smp.hudState(for: name, pose: p)
+                Canvas { context, size in
+                    context.withCGContext { cg in
+                        UIGraphicsPushContext(cg)
+                        var st = state
+                        st.showName = false
+                        POVHUD.draw(cg, size: size, state: st)
+                        UIGraphicsPopContext()
+                    }
+                }
+                .allowsHitTesting(false)
             }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text("● LIVE").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 3).background(.red, in: Capsule())
+                    Text("ADMIN ONLY").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 3).background(.black.opacity(0.6), in: Capsule())
+                }
+                if smp.livePose != nil { Text("\(name) · \(smp.row(name)?.hearts ?? 0) ♥").font(.caption.bold()) }
+            }
+            .foregroundStyle(.white)
+            .shadow(radius: 2)
+            .padding(10)
         }
-        .foregroundStyle(.white)
-        .shadow(radius: 2)
-        .padding(10)
     }
 }
 
@@ -409,5 +424,111 @@ struct SMPTakePlayer: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .background(Color.black)
+    }
+}
+
+// MARK: - All SMPs
+
+struct SMPListView: View {
+    @StateObject private var smp = SMPStore.shared
+    @State private var newName = ""
+    @State private var copyCreators = true
+    @State private var open = false
+    @State private var deleting: SMPInfo?
+    @State private var renaming: SMPInfo?
+    @State private var renameText = ""
+    @State private var pickingPack = false
+    @State private var packCount = POVTextures.packFileCount
+    @State private var message: String?
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(smp.smps) { info in
+                    Button {
+                        if smp.select(info.id) { open = true }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(info.name).font(.headline).foregroundStyle(.white)
+                                Text(info.ended ? "Ended · kept for the archive" : "Started \(info.created.formatted(date: .abbreviated, time: .omitted))")
+                                    .font(.caption).foregroundStyle(ZMF.muted)
+                            }
+                            Spacer()
+                            if info.id == smp.currentID && smp.running {
+                                Text("RUNNING").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 3).background(.green, in: Capsule()).foregroundStyle(.black)
+                            }
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(ZMF.muted)
+                        }
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button("Delete", role: .destructive) { deleting = info }
+                        Button(info.ended ? "Reopen" : "End") { smp.setEnded(info.id, !info.ended) }.tint(.orange)
+                        Button("Rename") { renameText = info.name; renaming = info }.tint(.blue)
+                    }
+                }
+            } header: { Text("Your SMPs") } footer: {
+                Text("One world runs at a time. Swipe left on an SMP to rename it, mark it as ended, or delete it.")
+            }
+
+            Section("New SMP") {
+                TextField("Name, e.g. Lifesteal SMP — Season 2", text: $newName)
+                Toggle("Bring the current creators (fresh memories)", isOn: $copyCreators)
+                Button("Create") {
+                    smp.createSMP(name: newName, copyCreators: copyCreators)
+                    newName = ""
+                }.disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+
+            Section {
+                LabeledContent("Block textures", value: packCount > 0 ? "Your resource pack (\(packCount) files)" : "Built-in ZMF textures")
+                Button("Import a Minecraft resource pack (.mcpack / .zip)…") { pickingPack = true }
+                if packCount > 0 {
+                    Button("Go back to built-in textures", role: .destructive) {
+                        POVTextures.removePack(); packCount = 0; smp.world.reloadTextures()
+                    }
+                }
+            } header: { Text("How the world looks") } footer: {
+                Text("ZMF TUBE cannot include Mojang's artwork. To make blocks look like the real game, import a Bedrock resource pack you are allowed to use — for example Mojang's official vanilla resource pack from their bedrock-samples page on GitHub, saved to Files. Only block textures are used; lighting, clouds and animations stay ZMF's own.")
+            }
+
+            Section {
+                Button("Give every actor and creator their own voice") {
+                    let n = VoiceCasting.assignMissing()
+                    message = n == 0 ? "Everyone already has a voice." : "\(n) voices assigned. These are Apple system voices with different pitch and pace — speech synthesis, not voice cloning. Change any of them in Voice Lab or the actor's page."
+                }
+            } header: { Text("Voices") }
+        }
+        .navigationTitle("SMP worlds")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $open) { SMPControlRoomView() }
+        .fileImporter(isPresented: $pickingPack, allowedContentTypes: [.zip, .data, .item]) { result in
+            guard case .success(let url) = result else { return }
+            do {
+                let n = try POVTextures.importPack(from: url)
+                packCount = n
+                smp.world.reloadTextures()
+                message = n > 0 ? "Imported \(n) textures from your pack." : "No usable block textures were found in that file. It needs a textures/blocks folder with PNG or TGA files."
+            } catch {
+                message = "Could not read that pack: \(error.localizedDescription)"
+            }
+        }
+        .alert("SMP worlds", isPresented: Binding(get: { message != nil || smp.notice != nil }, set: { if !$0 { message = nil; smp.notice = nil } })) {
+            Button("OK") { message = nil; smp.notice = nil }
+        } message: { Text(message ?? smp.notice ?? "") }
+        .alert("Rename SMP", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Save") { if let r = renaming { smp.renameSMP(r.id, to: renameText) }; renaming = nil }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        }
+        .confirmationDialog("Delete \(deleting?.name ?? "")? Its world, hearts, memories and history are removed for good.",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Delete SMP, keep its recordings", role: .destructive) {
+                if let d = deleting { smp.deleteSMP(d.id, deleteUnpublishedRecordings: false) }
+            }
+            Button("Delete SMP and its unpublished recordings", role: .destructive) {
+                if let d = deleting { smp.deleteSMP(d.id, deleteUnpublishedRecordings: true) }
+            }
+        }
     }
 }

@@ -228,7 +228,7 @@ final class ZMFTubeTests: XCTestCase {
         }
         for _ in 0..<10 {
             if let p = try? JSONDecoder().decode(POVPose.self, from: Data(b.pose("Alpha").utf8)) { world.apply(p) }
-            take.capture(hud: "Alpha  10 hearts")
+            take.capture(hud: POVHUDState(name: "Alpha", hp: 17, maxHP: 22, food: 20, hotbar: ["oak_log*3", "wooden_sword*1", "stick*2"], held: "wooden_sword"))
             Thread.sleep(forTimeInterval: 0.1)
         }
         let frames = take.frames
@@ -240,5 +240,60 @@ final class ZMFTubeTests: XCTestCase {
         print("ZMF-POV: frames=\(frames) ok=\(ok) bytes=\(size ?? 0) error=\(take.failed ?? "none")")
         XCTAssertGreaterThan(frames, 0)
         XCTAssertTrue(ok)
+    }
+
+    // MARK: v0.2.0 — textures, HUD, several SMPs, Isolated House
+
+    func testTexturedMeshAndHUD() {
+        for t in BlockTex.allCases { XCTAssertEqual(POVTextures.procedural(t).cgImage?.width, 16) }
+        let world = POVWorld()
+        // grass, water, a plant and a log: must build without crashing and attach a mesh.
+        world.setBlocks("0,70,0,1;1,70,0,1;0,71,0,15;2,69,0,13;2,70,0,14;1,71,0,4;1,72,0,5;-1,70,0,18;", for: "T")
+        XCTAssertFalse(world.scene.rootNode.childNodes.filter { $0.geometry != nil }.isEmpty)
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 848, height: 480)).image { ctx in
+            POVHUD.draw(ctx.cgContext, size: CGSize(width: 848, height: 480),
+                        state: POVHUDState(name: "T", hp: 13, maxHP: 24, food: 17, hotbar: ["oak_log*5", "wooden_sword*1", "stick*2", "mystery*9"], held: "wooden_sword"))
+        }
+        XCTAssertEqual(img.size.width, 848)
+    }
+
+    @MainActor
+    func testIsolatedHouseSeasonPlaysToAWinner() async {
+        let house = HouseStore.shared
+        house.useLanguageModel = false
+        house.renderVoices = false
+        house.newSeason(title: "Test season", guests: HouseSeason.defaultGuests)
+        let id = house.seasons[0].id
+        defer { house.delete(id) }
+        var steps = 0
+        while house.seasons.first(where: { $0.id == id })?.phase != .finished, steps < 200 {
+            await house.advance(id)
+            steps += 1
+        }
+        let s = house.seasons.first { $0.id == id }!
+        XCTAssertEqual(s.phase, .finished)
+        XCTAssertNotNil(s.winner)
+        XCTAssertEqual(s.active.count, 2)                       // the two finalists are never evicted
+        XCTAssertEqual(s.guests.filter { $0.evictedWeek != nil }.count, 10)
+        XCTAssertTrue(s.active.contains { $0.name == s.winner })
+        let script = HouseStore.screenplay(s, week: 1)
+        XCTAssertTrue(script.contains("lapel microphone"))
+        XCTAssertTrue(script.contains("Head of House"))
+    }
+
+    @MainActor
+    func testSeveralSMPs() {
+        let smp = SMPStore.shared
+        let before = smp.smps.count
+        let original = smp.currentID
+        smp.createSMP(name: "Unit Test SMP", copyCreators: true)
+        XCTAssertEqual(smp.smps.count, before + 1)
+        let new = smp.smps.last!
+        XCTAssertTrue(smp.select(new.id))
+        XCTAssertEqual(smp.state.creators.count, 10)
+        XCTAssertTrue(smp.state.creators.allSatisfy { $0.memory.isEmpty })
+        smp.deleteSMP(new.id, deleteUnpublishedRecordings: true)
+        XCTAssertEqual(smp.smps.count, before)
+        XCTAssertEqual(smp.currentID, original)
     }
 }
