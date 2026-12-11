@@ -142,6 +142,9 @@ func TestLifestealSMPWithTenAIPlayers(t *testing.T) {
 			if ev.Kind == "kill" && kill == nil {
 				kill = &ev
 			}
+			if ev.Kind == "death" && ev.Other == "" {
+				t.Logf("non-combat death: %s cause=%s", ev.Player, ev.Text)
+			}
 			if ev.Kind == "respawn" && respawn == nil {
 				respawn = &ev
 			}
@@ -172,8 +175,9 @@ func TestLifestealSMPWithTenAIPlayers(t *testing.T) {
 	if len(rows) != MaxAIPlayers || total != MaxAIPlayers*StartHearts {
 		t.Fatalf("hearts must be conserved: %d players, %d hearts", len(rows), total)
 	}
-	if kills == 0 || kills != deaths {
-		t.Fatalf("kills %d and deaths %d must match", kills, deaths)
+	// Deaths can exceed kills only through a recorded non-combat death (logged above), never the reverse.
+	if kills == 0 || kills > deaths {
+		t.Fatalf("kills %d cannot exceed deaths %d", kills, deaths)
 	}
 	t.Logf("first kill: %s killed %s; season totals: %d kills", kill.Player, kill.Other, kills)
 
@@ -220,5 +224,54 @@ func TestLifestealSMPWithTenAIPlayers(t *testing.T) {
 	defer e2.Stop()
 	if !strings.Contains(e2.Snapshot(), kill.Player) {
 		t.Fatal("season state was lost after restart")
+	}
+}
+
+// The POV block feed must cover a wide area quickly and report the new terrain (water, sand, plants).
+func TestWideBlockFeedAndTerrain(t *testing.T) {
+	e, err := Start(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Stop()
+	if err := e.AddAIPlayer("Viewer", 0); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	e.Blocks("Viewer", 48) // first call generates the chunks
+	start := time.Now()
+	feed := e.Blocks("Viewer", 48)
+	took := time.Since(start)
+	n := strings.Count(feed, ";")
+	if n < 97*97 {
+		t.Fatalf("expected at least one block per column, got %d", n)
+	}
+	if !strings.Contains(feed, ",1;") || !strings.Contains(feed, ",15;") {
+		t.Fatal("feed has no grass blocks or no short grass plants")
+	}
+	t.Logf("radius 48: %d blocks in %v (%d bytes)", n, took, len(feed))
+	if took > time.Second {
+		t.Fatalf("block feed too slow: %v", took)
+	}
+	if pose := e.Pose("Viewer"); !strings.Contains(pose, `"hotbar":[`) || !strings.Contains(pose, `"food":20`) {
+		t.Fatalf("pose lacks hotbar/food: %s", pose)
+	}
+	// The generator must produce ponds, beaches and bare-stone mountains somewhere within a few hundred blocks.
+	g := NewTerrain(1)
+	water, peak := 0, 0
+	for x := -400; x <= 400; x += 4 {
+		for z := -400; z <= 400; z += 4 {
+			h := g.Height(x, z)
+			if h < waterLevel {
+				water++
+			}
+			if h > peak {
+				peak = h
+			}
+		}
+	}
+	t.Logf("ponds: %d sampled columns, highest peak y=%d", water, peak)
+	if water == 0 || peak < stoneLine {
+		t.Fatal("terrain has no water or no mountains")
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -370,7 +371,11 @@ func (r *rules) HandleDeath(p *player.Player, src world.DamageSource, keepInv *b
 	}
 	fr.Target = killerName
 	e.rec.Add(r.name, fr)
-	e.emit(Event{Kind: "death", Player: r.name, Other: killerName, Hearts: e.hearts.Of(r.name)})
+	cause := ""
+	if killerName == "" {
+		cause = strings.TrimPrefix(strings.TrimPrefix(fmt.Sprintf("%T", src), "entity."), "block.")
+	}
+	e.emit(Event{Kind: "death", Player: r.name, Other: killerName, Text: cause, Hearts: e.hearts.Of(r.name)})
 	if r.agent != nil {
 		r.agent.markDead()
 	} else if e.hearts.IsEliminated(r.name) {

@@ -103,6 +103,20 @@ func heldName(p *player.Player) string {
 	return strings.TrimPrefix(n, "minecraft:")
 }
 
+// hotbar lists the nine hotbar slots as "name*count" (empty string for an empty slot).
+func hotbar(p *player.Player) []string {
+	out := make([]string, 9)
+	for i := range out {
+		st, err := p.Inventory().Item(i)
+		if err != nil || st.Empty() {
+			continue
+		}
+		n, _ := st.Item().EncodeItem()
+		out[i] = strings.TrimPrefix(n, "minecraft:") + "*" + strconv.Itoa(st.Count())
+	}
+	return out
+}
+
 type poseOther struct {
 	Name string  `json:"name"`
 	X    float64 `json:"x"`
@@ -139,6 +153,7 @@ func (e *Engine) Pose(name string) string {
 		data, _ := json.Marshal(map[string]any{
 			"name": name, "x": pos.X(), "y": pos.Y(), "z": pos.Z(), "yaw": rot.Yaw(), "pitch": rot.Pitch(),
 			"hp": p.Health(), "max": p.MaxHealth(), "held": heldName(p), "dead": p.Dead(),
+			"food": p.Food(), "hotbar": hotbar(p),
 			"time": tx.World().Time(), "others": others,
 		})
 		out = string(data)
@@ -172,18 +187,36 @@ func blockClass(name string) int {
 		return 10
 	case name == "bedrock":
 		return 11
+	case name == "sand":
+		return 13
+	case name == "water" || name == "flowing_water":
+		return 14
+	case name == "short_grass" || name == "tallgrass" || name == "fern":
+		return 15
+	case name == "dandelion" || name == "yellow_flower":
+		return 16
+	case name == "gravel":
+		return 17
+	case name == "crafting_table":
+		return 18
 	}
 	return 12
 }
 
-// Blocks returns the visible blocks around a player as "x,y,z,class;x,y,z,class;…". Only blocks touching air
-// are listed, in a box of `radius` blocks horizontally and from 6 below to 14 above the player.
+// seeThrough classes sit on top of the ground (trees, plants, water) and never count as the ground itself.
+func seeThrough(class uint8) bool {
+	return class == 4 || class == 5 || class == 14 || class == 15 || class == 16
+}
+
+// Blocks returns the visible blocks around a player as "x,y,z,class;x,y,z,class;…". It walks each column from
+// its highest block down to the ground, then lists the ground and any cliff face down to the lowest
+// neighbouring column. Caves and overhangs below the surface are not listed.
 func (e *Engine) Blocks(name string, radius int) string {
 	if radius < 4 {
 		radius = 4
 	}
-	if radius > 24 {
-		radius = 24
+	if radius > 48 {
+		radius = 48
 	}
 	var sb strings.Builder
 	e.inWorld(func(tx *world.Tx) {
@@ -192,52 +225,65 @@ func (e *Engine) Blocks(name string, radius int) string {
 			return
 		}
 		c := cube.PosFromVec3(p.Position())
-		minY, maxY := c[1]-6, c[1]+14
 		size := 2*radius + 1
-		h := maxY - minY + 1
-		// Read the box once, then test exposure on the grid.
-		grid := make([]uint8, size*size*h)
-		idx := func(x, y, z int) int { return (x*size+z)*h + y }
-		for x := 0; x < size; x++ {
-			for z := 0; z < size; z++ {
-				for y := 0; y < h; y++ {
-					b, ok := tx.BlockLoaded(cube.Pos{c[0] - radius + x, minY + y, c[2] - radius + z})
-					if !ok {
-						continue
-					}
-					n, _ := b.EncodeBlock()
-					if n == "minecraft:air" {
-						continue
-					}
-					grid[idx(x, y, z)] = uint8(blockClass(n))
-				}
-			}
+		minY := tx.Range().Min()
+		ground := make([]int, size*size)
+		groundClass := make([]uint8, size*size)
+		emit := func(x, y, z int, cl uint8) {
+			sb.WriteString(strconv.Itoa(x))
+			sb.WriteByte(',')
+			sb.WriteString(strconv.Itoa(y))
+			sb.WriteByte(',')
+			sb.WriteString(strconv.Itoa(z))
+			sb.WriteByte(',')
+			sb.WriteString(strconv.Itoa(int(cl)))
+			sb.WriteByte(';')
 		}
-		open := func(x, y, z int) bool {
-			if x < 0 || z < 0 || x >= size || z >= size || y >= h {
-				return true
+		classAt := func(pos cube.Pos) uint8 {
+			n, _ := tx.Block(pos).EncodeBlock()
+			if n == "minecraft:air" {
+				return 0
 			}
-			if y < 0 {
-				return false
-			}
-			return grid[idx(x, y, z)] == 0
+			return uint8(blockClass(n))
 		}
 		for x := 0; x < size; x++ {
 			for z := 0; z < size; z++ {
-				for y := 0; y < h; y++ {
-					cl := grid[idx(x, y, z)]
+				wx, wz := c[0]-radius+x, c[2]-radius+z
+				y := tx.HighestBlock(wx, wz)
+				g, gc := minY, uint8(11)
+				for ; y > minY && y > c[1]-48; y-- {
+					cl := classAt(cube.Pos{wx, y, wz})
 					if cl == 0 {
 						continue
 					}
-					if open(x+1, y, z) || open(x-1, y, z) || open(x, y+1, z) || open(x, y-1, z) || open(x, y, z+1) || open(x, y, z-1) {
-						sb.WriteString(strconv.Itoa(c[0] - radius + x))
-						sb.WriteByte(',')
-						sb.WriteString(strconv.Itoa(minY + y))
-						sb.WriteByte(',')
-						sb.WriteString(strconv.Itoa(c[2] - radius + z))
-						sb.WriteByte(',')
-						sb.WriteString(strconv.Itoa(int(cl)))
-						sb.WriteByte(';')
+					if seeThrough(cl) {
+						emit(wx, y, wz, cl)
+						continue
+					}
+					g, gc = y, cl
+					break
+				}
+				ground[x*size+z], groundClass[x*size+z] = g, gc
+			}
+		}
+		at := func(x, z, self int) int {
+			if x < 0 || z < 0 || x >= size || z >= size {
+				return self
+			}
+			return ground[x*size+z]
+		}
+		for x := 0; x < size; x++ {
+			for z := 0; z < size; z++ {
+				wx, wz := c[0]-radius+x, c[2]-radius+z
+				g := ground[x*size+z]
+				low := min(at(x+1, z, g), at(x-1, z, g), at(x, z+1, g), at(x, z-1, g)) + 1
+				if low < g-20 {
+					low = g - 20
+				}
+				emit(wx, g, wz, groundClass[x*size+z])
+				for y := g - 1; y >= low; y-- {
+					if cl := classAt(cube.Pos{wx, y, wz}); cl != 0 {
+						emit(wx, y, wz, cl)
 					}
 				}
 			}

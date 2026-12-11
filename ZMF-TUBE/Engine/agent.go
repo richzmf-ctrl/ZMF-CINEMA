@@ -21,7 +21,7 @@ import (
 //
 // This first version uses a small utility AI for moment-to-moment play (flee, fight, dig, wander) and simple
 // surface walking. Crafting, building, pathfinding around obstacles and language-model planning come later.
-const loaderRadius = 3
+const loaderRadius = 4
 
 type agent struct {
 	e          *Engine
@@ -159,11 +159,20 @@ func isAir(tx *world.Tx, pos cube.Pos) bool {
 	return ok
 }
 
+// passable reports whether a player can walk through the block: air, plants and water.
+func passable(tx *world.Tx, pos cube.Pos) bool {
+	switch tx.Block(pos).(type) {
+	case block.Air, block.ShortGrass, block.Flower, block.Water:
+		return true
+	}
+	return false
+}
+
 // standY finds where a player can stand in column (x, z) near height `near`: a solid block with two free
 // blocks above it. ok is false when the column is blocked or the step is too high.
 func standY(tx *world.Tx, x, z, near int) (int, bool) {
 	for y := near + 1; y >= near-2; y-- {
-		if !isAir(tx, cube.Pos{x, y - 1, z}) && isAir(tx, cube.Pos{x, y, z}) && isAir(tx, cube.Pos{x, y + 1, z}) {
+		if !passable(tx, cube.Pos{x, y - 1, z}) && passable(tx, cube.Pos{x, y, z}) && passable(tx, cube.Pos{x, y + 1, z}) {
 			return y, true
 		}
 	}
@@ -183,6 +192,11 @@ func (a *agent) think(tx *world.Tx, p *player.Player) {
 	}
 	now := time.Now()
 	pos := p.Position()
+	// Knockback or a changed block can leave a player inside a solid block; step out instead of suffocating.
+	if fp := cube.PosFromVec3(pos); !passable(tx, fp) || !passable(tx, fp.Add(cube.Pos{0, 1, 0})) {
+		p.Teleport(mgl64.Vec3{float64(fp[0]) + 0.5, float64(tx.HighestBlock(fp[0], fp[2]) + 1), float64(fp[2]) + 0.5})
+		return
+	}
 	goal, allies, provName, provAt, loader := a.snapshotMind()
 	if loader != nil {
 		loader.Move(tx, pos)

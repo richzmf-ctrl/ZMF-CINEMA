@@ -17,25 +17,36 @@ type Terrain struct {
 	seed                                     int64
 	grass, dirt, stone, bedrock, log, leaves uint32
 	coal, iron, diamond                      uint32
+	sand, water, shortGrass, dandelion       uint32
 	plains                                   uint32
 }
 
-const baseHeight = 66
+const (
+	baseHeight = 66
+	// waterLevel is the y of pond water. Ponds are exactly one block deep so players can wade through them.
+	waterLevel = 68
+	// stoneLine is the height above which mountains are bare stone.
+	stoneLine = 86
+)
 
 func NewTerrain(seed int64) *Terrain {
 	rid := world.BlockRuntimeID
 	return &Terrain{
-		seed:    seed,
-		grass:   rid(block.Grass{}),
-		dirt:    rid(block.Dirt{}),
-		stone:   rid(block.Stone{}),
-		bedrock: rid(block.Bedrock{}),
-		log:     rid(block.Log{Wood: block.OakWood(), Axis: cube.Y}),
-		leaves:  rid(block.Leaves{Type: block.OakLeaves(), Persistent: true}),
-		coal:    rid(block.CoalOre{Type: block.StoneOre()}),
-		iron:    rid(block.IronOre{Type: block.StoneOre()}),
-		diamond: rid(block.DiamondOre{Type: block.StoneOre()}),
-		plains:  uint32(biome.Plains{}.EncodeBiome()),
+		seed:       seed,
+		grass:      rid(block.Grass{}),
+		dirt:       rid(block.Dirt{}),
+		stone:      rid(block.Stone{}),
+		bedrock:    rid(block.Bedrock{}),
+		log:        rid(block.Log{Wood: block.OakWood(), Axis: cube.Y}),
+		leaves:     rid(block.Leaves{Type: block.OakLeaves(), Persistent: true}),
+		coal:       rid(block.CoalOre{Type: block.StoneOre()}),
+		iron:       rid(block.IronOre{Type: block.StoneOre()}),
+		diamond:    rid(block.DiamondOre{Type: block.StoneOre()}),
+		sand:       rid(block.Sand{}),
+		water:      rid(block.Water{Still: true, Depth: 8}),
+		shortGrass: rid(block.ShortGrass{}),
+		dandelion:  rid(block.Flower{Type: block.Dandelion()}),
+		plains:     uint32(biome.Plains{}.EncodeBiome()),
 	}
 }
 
@@ -74,7 +85,16 @@ func (t *Terrain) Height(x, z int) int {
 		k := d / 24
 		h = h*k + 6*(1-k)
 	}
-	return baseHeight + int(h)
+	// Mountain ranges on a much larger scale, away from spawn.
+	if m := t.noise(fx+9000, fz-4000, 150); m > 0.58 && d > 40 {
+		k := math.Min(1, (d-40)/30)
+		h += (m - 0.58) * 110 * k
+	}
+	y := baseHeight + int(h)
+	if y < waterLevel {
+		y = waterLevel - 1 // pond floor
+	}
+	return y
 }
 
 func (t *Terrain) GenerateChunk(pos world.ChunkPos, c *chunk.Chunk) {
@@ -87,14 +107,21 @@ func (t *Terrain) GenerateChunk(pos world.ChunkPos, c *chunk.Chunk) {
 			wx, wz := bx+x, bz+z
 			top := t.Height(wx, wz)
 			heights[x][z] = top
+			surface, under := t.grass, t.dirt
+			switch {
+			case top <= waterLevel+1:
+				surface, under = t.sand, t.sand
+			case top >= stoneLine:
+				surface, under = t.stone, t.stone
+			}
 			c.SetBlock(uint8(x), minY, uint8(z), 0, t.bedrock)
 			for y := int(minY) + 1; y <= top; y++ {
 				id := t.stone
 				switch {
 				case y == top:
-					id = t.grass
+					id = surface
 				case y >= top-3:
-					id = t.dirt
+					id = under
 				default:
 					r := t.hash(int64(wx), int64(y), int64(wz)) % 1000
 					switch {
@@ -107,6 +134,16 @@ func (t *Terrain) GenerateChunk(pos world.ChunkPos, c *chunk.Chunk) {
 					}
 				}
 				c.SetBlock(uint8(x), int16(y), uint8(z), 0, id)
+			}
+			if top < waterLevel {
+				c.SetBlock(uint8(x), int16(waterLevel), uint8(z), 0, t.water)
+			} else if surface == t.grass && math.Hypot(float64(wx), float64(wz)) > 4 {
+				switch r := t.hash(int64(wx), 5555, int64(wz)) % 100; {
+				case r < 22:
+					c.SetBlock(uint8(x), int16(top+1), uint8(z), 0, t.shortGrass)
+				case r < 24:
+					c.SetBlock(uint8(x), int16(top+1), uint8(z), 0, t.dandelion)
+				}
 			}
 			for y := minY; y <= maxY; y += 4 {
 				c.SetBiome(uint8(x), y, uint8(z), t.plains)
@@ -121,6 +158,9 @@ func (t *Terrain) GenerateChunk(pos world.ChunkPos, c *chunk.Chunk) {
 				continue
 			}
 			top := heights[x][z]
+			if top <= waterLevel+1 || top >= stoneLine {
+				continue
+			}
 			trunk := 4 + int(t.hash(int64(wx), 8888, int64(wz))%2)
 			for dy := trunk - 1; dy <= trunk+1; dy++ {
 				r := 2
