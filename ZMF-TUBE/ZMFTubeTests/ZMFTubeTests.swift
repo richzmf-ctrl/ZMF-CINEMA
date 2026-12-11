@@ -245,6 +245,11 @@ final class ZMFTubeTests: XCTestCase {
                                 hotbar: ["oak_log*4", "wooden_sword*1", "stick*2", "oak_planks*6", "dirt*12"], held: "wooden_sword"))
                 }
                 try? framed.pngData()?.write(to: out.appendingPathComponent("frame\(i).png"))
+                if i % 2 == 0 {
+                    let small = UIGraphicsImageRenderer(size: CGSize(width: 640, height: 360), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }())
+                        .jpegData(withCompressionQuality: 0.55) { _ in framed.draw(in: CGRect(x: 0, y: 0, width: 640, height: 360)) }
+                    print("ZMF-FRAME\(i):" + small.base64EncodedString())
+                }
             }
             print("ZMF-POV: frames saved to /tmp/zmf-pov")
         }

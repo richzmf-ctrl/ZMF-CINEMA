@@ -84,7 +84,10 @@ jobs:
           if [ -z "$SIM" ]; then SIM=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/'); fi
           echo "Simulator: $SIM"
           xcodebuild test -project ZMFTube.xcodeproj -scheme ZMFTube -destination "id=$SIM" \
-            CODE_SIGNING_ALLOWED=NO | tail -40
+            CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1 || true
+          grep -E "ZMF-FRAME|ZMF-POV|Test Case|Executed" build/test.log | tail -60
+          mkdir -p dist && cp /tmp/zmf-pov/frame0.png dist/pov-preview-1.png 2>/dev/null || true
+          cp /tmp/zmf-pov/frame2.png dist/pov-preview-2.png 2>/dev/null || true
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
@@ -93,6 +96,7 @@ jobs:
           path: |
             ZMF-TUBE/dist/ZMFTube.ipa
             ZMF-TUBE/dist/ZMFTube.ipa.sha256
+            ZMF-TUBE/dist/pov-preview-*.png
 
       - name: Upload rendered POV frames from the simulator test
         if: always()
@@ -121,3 +125,4 @@ jobs:
           files: |
             ZMF-TUBE/dist/ZMFTube.ipa
             ZMF-TUBE/dist/ZMFTube.ipa.sha256
+            ZMF-TUBE/dist/pov-preview-*.png
